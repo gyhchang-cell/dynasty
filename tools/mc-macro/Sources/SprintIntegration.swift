@@ -13,6 +13,9 @@ extension MacroApp {
         guard bridgeDiagnosticUntil<=now,!sessionSuspended,isTargetFront(),!CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand),
               tap.map({CGEvent.tapIsEnabled(tap:$0)}) == true else {forceSprint.pause();releaseSprint();sprintTelemetry.stop();sprintCaptureAt=nil;sprintCapture.pause(now:now);return}
         guard let foreground else{return}
+        // Bridging owns its movement keys until landing/return completes.
+        // A second controller must not release or reassert the same sprint key.
+        if telly.active {forceSprint.pause();return}
         prepareBridgeConfig(pid:foreground,now:now)
         if modernVersion == "26.1",modernTelemetry.pid==foreground {
             sprintTelemetry.stop()
@@ -71,14 +74,22 @@ extension MacroApp {
         event.setIntegerValueField(.eventSourceUserData,value:eventMarker)
         event.postToPid(pid)
     }
-    // A Control press belongs to the app only while gameplay is active.
-    // Swallow its paired release even if focus changes, and ignore our marked events.
+    func sprintShortcutDown(_ type: CGEventType, _ event: CGEvent) -> Bool? {
+        let code=event.getIntegerValueField(.keyboardEventKeycode)
+        if sprintHotkey == 59 {
+            guard type == .flagsChanged, [59,62].contains(code) else { return nil }
+            return event.flags.contains(.maskControl)
+        }
+        guard code == Int64(sprintHotkey) else { return nil }
+        if type == .keyUp { return false }
+        return type == .keyDown ? true : nil
+    }
     func handleSprintControl(_ type:CGEventType,_ event:CGEvent)->Bool {
-        guard type == .flagsChanged,[Int64(59),62].contains(event.getIntegerValueField(.keyboardEventKeycode)) else{return false}
-        if !event.flags.contains(.maskControl) {
+        guard let pressed=sprintShortcutDown(type,event) else { return false }
+        if !pressed {
             let consumed=controlSprintSuppressed;controlSprintHeld=false;controlSprintSuppressed=false;return consumed
         }
-        guard !controlSprintHeld else{return controlSprintSuppressed}
+        guard !controlSprintHeld, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else{return controlSprintSuppressed}
         controlSprintHeld=true
         let now=ProcessInfo.processInfo.systemUptime
         let ready=(modernVersion=="26.1" && anchorState?.fresh(now)==true) ||
@@ -90,11 +101,17 @@ extension MacroApp {
         traceBridge("SPRINT CONTROL enabled=\(sprint.state == .on)");return true
     }
     func updateSprintUI() {
+        if bedrock.dashboardPID != nil {
+            sprintKey.isHidden = true
+            sprintStateLabel.stringValue = sprint.state == .on ? "已开启" : "已关闭"
+            sprint.toolTip = "网易基岩 · 前进时自动起跑"
+            return
+        }
         let modern=modernVersion == "26.1"
         sprintKey.isHidden=true
         let fresh=ProcessInfo.processInfo.systemUptime-sprintTelemetry.time<0.15
         let generic = !fresh || sprintTelemetry.down == nil ? "等待疾跑连接":(!sprintTelemetry.captured ? "已暂停":forceSprint.message)
-        sprintStateLabel.stringValue="⌃ · "+(sprint.state == .off ? "已关闭":(modern ? forceSprint.message:generic))
-        sprint.toolTip="Control 独立切换强制疾跑；按当前实例键位及按住/切换设置维持疾跑请求；受游戏原生规则限制。"
+        sprintStateLabel.stringValue=(sprint.state == .off ? "已关闭":(modern ? forceSprint.message:generic))
+        sprint.toolTip="独立切换强制疾跑；按当前实例键位及按住/切换设置维持疾跑请求；受游戏原生规则限制。"
     }
 }

@@ -28,6 +28,13 @@ PY
     MACRO_EXTRA=(-vfsoverlay "$PWD/.build/sdk-overlay.json")
 fi
 bash telemetry/build.sh
+python3 compat/build.py
+mkdir -p "$APP/Contents/Resources/compat"
+python3 - "$APP/Contents/Resources/compat" <<'PYCOMPAT'
+import json,pathlib,shutil,sys
+root=pathlib.Path('.build/compat');m=json.loads((root/'runtime.json').read_text());dest=pathlib.Path(sys.argv[1])
+shutil.copy2(next(root.glob('*/'+m['agentJar'])),dest/m['agentJar']);shutil.copy2(root/'runtime.json',dest/'runtime.json')
+PYCOMPAT
 python3 modern/build.py
 mkdir -p "$APP/Contents/Resources/modern"
 python3 - "$APP/Contents/Resources/modern" <<'PYMODERN'
@@ -41,7 +48,7 @@ cp .build/sprint-agent/sprint-agent.jar "$APP/Contents/Resources/telemetry/sprin
 cp .build/telemetry/state-agent.jar "$APP/Contents/Resources/telemetry/state-agent-$MACRO_AGENT_VERSION.jar"
 cp .build/telemetry/attach/local/mcmacro/Attach.class "$APP/Contents/Resources/telemetry/attach/local/mcmacro/Attach.class"
 printf '{"agentJar":"state-agent-%s.jar"}\n' "$MACRO_AGENT_VERSION" > "$APP/Contents/Resources/telemetry/runtime.json"
-swiftc -sdk "$MACRO_SDK" "${MACRO_EXTRA[@]}" -O -swift-version 5 -target arm64-apple-macosx13.0 Sources/Policy.swift Sources/Sprint.swift Sources/SprintIntegration.swift Sources/SprintTelemetry.swift Sources/Anchor.swift Sources/Combat.swift Sources/CombatIntegration.swift Sources/ModernTelemetry.swift Sources/AnchorIntegration.swift Sources/HardwareMouse.swift Sources/F3Model.swift Sources/InventoryPolicy.swift Sources/GameTelemetry.swift Sources/F3PixelReader.swift Sources/F3Capture.swift "$MACRO_CONTROLLER" Sources/BridgeIntegration.swift Sources/InventoryIntegration.swift Sources/GlassMotion.swift Sources/BridgeArtwork.swift Sources/Interface.swift Sources/main.swift -o "$APP/Contents/MacOS/MCMacro" -framework AppKit -framework ApplicationServices -framework Carbon -framework IOKit -framework Vision -framework ScreenCaptureKit
+swiftc -sdk "$MACRO_SDK" "${MACRO_EXTRA[@]}" -O -swift-version 5 -target arm64-apple-macosx13.0 Sources/Policy.swift Sources/BedrockVision.swift Sources/BedrockControls.swift Sources/ProcessArguments.swift Sources/Sprint.swift Sources/SprintIntegration.swift Sources/SprintTelemetry.swift Sources/Anchor.swift Sources/Combat.swift Sources/CombatIntegration.swift Sources/ModernTelemetry.swift Sources/AnchorIntegration.swift Sources/HardwareMouse.swift Sources/F3Model.swift Sources/InventoryPolicy.swift Sources/GameTelemetry.swift Sources/F3PixelReader.swift Sources/F3Capture.swift "$MACRO_CONTROLLER" Sources/BridgeIntegration.swift Sources/InventoryIntegration.swift Sources/GlassMotion.swift Sources/BridgeArtwork.swift Sources/Interface.swift Sources/main.swift -o "$APP/Contents/MacOS/MCMacro" -framework AppKit -framework ApplicationServices -framework Carbon -framework IOKit -framework Vision -framework ScreenCaptureKit
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -51,8 +58,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>mcPvPmax</string>
 <key>CFBundleDisplayName</key><string>mcPvPmax</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.10.7</string>
-<key>CFBundleVersion</key><string>37</string>
+<key>CFBundleShortVersionString</key><string>1.11.5</string>
+<key>CFBundleVersion</key><string>46</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSHumanReadableCopyright</key><string>本地构建的 Minecraft 输入助手</string>

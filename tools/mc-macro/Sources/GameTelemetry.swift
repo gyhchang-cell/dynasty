@@ -136,11 +136,23 @@ private struct TelemetryPacket: Decodable {
 final class GameTelemetry {
     struct Runtime {
         let java:String,classes:String,jar:String
+        func adapted(version:String?,resources:URL)->Runtime? {
+            guard let version else{return self}
+            let directory=resources.appendingPathComponent("compat")
+            guard let bytes=try? Data(contentsOf:directory.appendingPathComponent("runtime.json")),
+                  let meta=try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+                  let versions=meta["versions"] as? [String],versions.contains(version),
+                  let name=meta["agentJar"] as? String,name.hasPrefix("compat-agent-"),name.hasSuffix(".jar"),!name.contains("/"),
+                  FileManager.default.fileExists(atPath:directory.appendingPathComponent(name).path) else{return nil}
+            return Runtime(java:java,classes:classes,jar:directory.appendingPathComponent(name).path)
+        }
         static func locate(resources:URL)->Runtime? {
             let directory=resources.appendingPathComponent("telemetry")
             guard let data=try? Data(contentsOf:directory.appendingPathComponent("runtime.json")),
                   let manifest=try? JSONSerialization.jsonObject(with:data) as? [String:String],
                   let name=manifest["agentJar"],name.hasPrefix("state-agent-"),name.hasSuffix(".jar"),!name.contains("/") else{return nil}
+            let jar=directory.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath:jar.path) else{return nil}
             for version in ["21","17","11","9"] {
                 let task=Process(),pipe=Pipe()
                 task.executableURL=URL(fileURLWithPath:"/usr/libexec/java_home");task.arguments=["-v",version]
@@ -150,7 +162,7 @@ final class GameTelemetry {
                 let home=String(decoding:pipe.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
                 let java=home+"/bin/java"
                 if task.terminationStatus==0,FileManager.default.isExecutableFile(atPath:java) {
-                    return Runtime(java:java,classes:directory.appendingPathComponent("attach").path,jar:directory.appendingPathComponent(name).path)
+                    return Runtime(java:java,classes:directory.appendingPathComponent("attach").path,jar:jar.path)
                 }
             }
             return nil
@@ -165,12 +177,32 @@ final class GameTelemetry {
     private var token=""
     private var sequence=0
     private var generation=0
+    private var watchdog:Timer?,lastPacketAt=0.0
     var sessionID:Int {generation}
     private(set) var pid:pid_t?
     var needsGeometry=true
     var onState: (BridgeWorldState?,String)->Void = {_,_ in}
+    // Offline transport tests replace only process launch, keeping actual UDP,
+    // authentication, generation barriers and timeout behavior intact.
+    var launchAttach:(URL,[String],@escaping(Bool)->Void)->Void = {java,args,completion in
+        let command=Process();command.executableURL=java;command.arguments=args
+        command.standardOutput=FileHandle.nullDevice;command.standardError=FileHandle.nullDevice
+        do {
+            try command.run()
+            let timeout=DispatchWorkItem {
+                guard command.isRunning else{return}
+                command.terminate()
+                DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+0.5) {
+                    // Only this owned attach helper, never the game process.
+                    if command.isRunning {_=Darwin.kill(command.processIdentifier,SIGKILL)}
+                }
+            }
+            DispatchQueue.global(qos:.utility).asyncAfter(deadline:.now()+5,execute:timeout)
+            command.waitUntilExit();timeout.cancel();completion(true)
+        } catch {completion(false)}
+    }
 
-    func start(pid:pid_t,java:String,classes:String,jar:String) throws {
+    func start(pid:pid_t,java:String,classes:String,jar:String,version:String?=nil) throws {
         stop();generation+=1
         let epoch=generation
         let fd=socket(AF_INET,SOCK_DGRAM,0)
@@ -201,7 +233,7 @@ final class GameTelemetry {
             let authenticatedPeer=newestPeer
             DispatchQueue.main.async {
                 guard let self,self.generation==epoch,packet.seq>self.sequence else {return}
-                self.sequence=packet.seq;self.peer=authenticatedPeer
+                self.sequence=packet.seq;self.peer=authenticatedPeer;self.lastPacketAt=received
                 var peer=authenticatedPeer
                 (sessionToken+(self.needsGeometry ? " FULL":" LIGHT")).withCString {bytes in
                     _=withUnsafePointer(to:&peer){$0.withMemoryRebound(to:sockaddr.self,capacity:1){sendto(fd,bytes,strlen(bytes),0,$0,socklen_t(MemoryLayout<sockaddr_in>.size))}}
@@ -212,23 +244,30 @@ final class GameTelemetry {
         }
         source.setCancelHandler {Darwin.close(fd)}
         reader=source;source.resume()
+        // Arm before invoking the potentially blocking JVM attach launcher.
+        DispatchQueue.main.asyncAfter(deadline:.now()+5) { [weak self] in
+            guard let self,self.generation==epoch,self.sequence==0 else{return}
+            self.stop();self.onState(nil,"未收到游戏读数，已停止连接。")
+        }
         attachQueue.async { [weak self] in
             guard DispatchQueue.main.sync(execute:{self?.generation==epoch}) else{return}
-            let command=Process();command.executableURL=URL(fileURLWithPath:java)
-            command.arguments=["-Djava.awt.headless=true","--add-modules","jdk.attach","-cp",classes,"local.mcmacro.Attach",String(pid),jar,"\(port),\(sessionToken)"]
-            command.standardOutput=FileHandle.nullDevice;command.standardError=FileHandle.nullDevice
-            do {try command.run();command.waitUntilExit()}
-            catch {DispatchQueue.main.async {guard let self,self.generation==epoch else{return};self.onState(nil,"本地读数组件未启动。")}}
+            let args=["-Djava.awt.headless=true","--add-modules","jdk.attach","-cp",classes,"local.mcmacro.Attach",String(pid),jar,"\(port),\(sessionToken)"+(version.map{",\($0)"} ?? "")]
+            self?.launchAttach(URL(fileURLWithPath:java),args) { [weak self] launched in
+                if !launched {DispatchQueue.main.async {guard let self,self.generation==epoch else{return};self.stop();self.onState(nil,"本地读数组件未启动。")}}
+            }
             // Only authenticated state confirms attachment. In particular, a JDK
             // 21 attaching to JRE 8 can report code 0 as an AgentLoadException.
-            DispatchQueue.main.asyncAfter(deadline:.now()+2) {
-                guard let self,self.generation==epoch,self.sequence==0 else{return}
-                self.stop();self.onState(nil,"未收到游戏读数，已停止连接。")
-            }
         }
+        let timer=Timer(timeInterval:0.25,repeats:true) { [weak self] _ in
+            guard let self,self.generation==epoch,self.sequence>0,
+                  ProcessInfo.processInfo.systemUptime-self.lastPacketAt>1 else{return}
+            self.stop();self.onState(nil,"游戏读数中断，已释放连接；重新按 R 可重试。")
+        }
+        watchdog=timer;RunLoop.main.add(timer,forMode:.common)
     }
     func stop() {
         generation+=1
+        watchdog?.invalidate();watchdog=nil
         if descriptor>=0,var peer {
             ("STOP "+token).withCString { bytes in
                 _=withUnsafePointer(to:&peer){$0.withMemoryRebound(to:sockaddr.self,capacity:1){sendto(descriptor,bytes,strlen(bytes),0,$0,socklen_t(MemoryLayout<sockaddr_in>.size))}}

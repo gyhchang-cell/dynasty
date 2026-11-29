@@ -22,6 +22,7 @@ struct HotbarSnapshot: Decodable {
     let keys: [Int]
     let blockedKeys: [Int]
     let age: Double
+    var blockName: String? = nil // Modern registry IDs are not legacy numeric block IDs.
     var current: HotbarItem? { slots.first { $0.slot == selected } }
     var valid: Bool {
         (0..<9).contains(selected) && keys.count == 9 && blockedKeys.count <= 128 && slots.count <= 9 &&
@@ -74,7 +75,8 @@ enum AutoToolPolicy {
         guard inventory.valid, inventory.hitKind == "block", inventory.target?.count == 3,
               let block = inventory.blockID, block > 0,
               let hardness = inventory.hardness, hardness >= 0 else { return nil }
-        if block == 26 { // User preference, not a claim that swords mine beds faster.
+        if inventory.blockName.map({$0.hasPrefix("minecraft:") && $0.hasSuffix("_bed")}) ?? (block == 26) {
+            // User preference, not a claim that swords mine beds faster.
             if inventory.current?.kind == "sword" { return nil }
             return inventory.slots.first { $0.kind == "sword" }
         }

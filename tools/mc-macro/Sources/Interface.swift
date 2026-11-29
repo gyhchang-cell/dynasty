@@ -31,7 +31,9 @@ enum Chrome {
 final class PanelWindow:NSWindow {
     var captureKey:((UInt16)->Bool)?
     override func sendEvent(_ event:NSEvent) {
-        if event.type == .keyDown,!event.modifierFlags.contains(.command),captureKey?(event.keyCode) == true {return}
+        let controlPress = event.type == .flagsChanged && [59,62].contains(event.keyCode) && event.modifierFlags.contains(.control)
+        if (event.type == .keyDown || controlPress), event.modifierFlags.intersection([.command,.option]).isEmpty,
+           captureKey?(event.keyCode) == true { return }
         super.sendEvent(event)
     }
 }
@@ -244,7 +246,11 @@ extension MacroApp:NSTextFieldDelegate {
         Chrome.rule(in:clicks,y:175,width:532)
         Chrome.place(Chrome.text("疾跑",size:12),in:clicks,20,189,60,20)
         sprintStateLabel.font = .systemFont(ofSize:10);sprintStateLabel.textColor=Chrome.muted
-        Chrome.place(sprintStateLabel,in:clicks,90,189,250,20)
+        Chrome.place(sprintStateLabel,in:clicks,90,189,245,20)
+        sprintHotkeyButton=PanelButton(hotkeyTitle(sprintHotkey),target:self,action:#selector(recordSprintKey))
+        sprintHotkeyButton.toolTip="疾跑开关键"
+        sprintHotkeyButton.setAccessibilityLabel("修改疾跑快捷键")
+        Chrome.place(sprintHotkeyButton,in:clicks,350,185,36,26)
         sprint.target=self;sprint.action=#selector(sprintChanged);sprint.state=UserDefaults.standard.object(forKey:"sprint") as? Bool == false ? .off:.on
         Chrome.place(sprint,in:clicks,466,185,44,26)
         sprintKey.addItems(withTitles:["Control","R"]);sprintKey.selectItem(at:UserDefaults.standard.integer(forKey:"sprintKey") == 1 ? 1:0)
@@ -294,16 +300,38 @@ extension MacroApp:NSTextFieldDelegate {
     }
 
     func captureHotkey(_ code:UInt16) {
-        if code == 53 {recordingHotkey=false;notice="快捷键未更改"}
-        else if [12,14,17,44,15].contains(code) {notice="请选其他键，T、E、/、Q、R 已保留。"}
-        else {
-            boundHotkey=code;UserDefaults.standard.set(Int(code),forKey:"hotkey")
-            recordingHotkey=false;notice="快捷键已保存"
+        guard let target = recordingTarget else { return }
+        let key: UInt16 = code == 62 ? 59 : code
+        let other = target == .sprint ? boundHotkey : sprintHotkey
+        if key == 53 {
+            notice = "快捷键未更改"
+        } else if key == other || [12,14,17,44,15,42].contains(key) ||
+                    (key == 59 && target == .click) ||
+                    (target == .sprint && [0,1,2,13,49].contains(key)) {
+            notice = "按键已保留"
+            updateUI()
+            return
+        } else {
+            if target == .sprint {
+                sprintHotkey=key
+                UserDefaults.standard.set(Int(key),forKey:"sprintHotkey")
+            } else {
+                boundHotkey=key
+                UserDefaults.standard.set(Int(key),forKey:"hotkey")
+            }
+            notice = "快捷键已保存"
         }
-        hotkeyButton.title=recordingHotkey ? "…":hotkeyTitle();updateUI()
+        recordingTarget=nil
+        refreshShortcutButtons()
+        updateUI()
     }
 
     @objc func toggleFromDashboard() {
+        if bedrock.dashboardPID != nil {
+            bedrock.toggleClick()
+            updateUI()
+            return
+        }
         cancelInventoryActions()
         if policy.enabled {stop("已关闭。");return}
         guard AXIsProcessTrusted(),CGPreflightListenEventAccess(),installTap() else {
@@ -340,7 +368,7 @@ extension MacroApp:NSTextFieldDelegate {
         let read=PanelButton("检测连接",target:self,action:#selector(testBridgeReading));Chrome.place(read,in:root,20,224,100,30)
         let detail=PanelButton("诊断详情",target:self,action:#selector(showDiagnostics));Chrome.place(detail,in:root,132,224,100,30)
         Chrome.rule(in:root,y:278,width:360)
-        Chrome.place(Chrome.text("mcPvPmax  /  1.10.7",size:10,color:Chrome.muted),in:root,20,298,220,18)
+        Chrome.place(Chrome.text("mcPvPmax  /  " + (Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? ""),size:10,color:Chrome.muted),in:root,20,298,220,18)
         let exit=PanelButton("退出",target:self,action:#selector(quit));exit.quiet=true;Chrome.place(exit,in:root,274,290,64,30)
         preferences.contentViewController=vc;preferences.behavior = .transient;preferences.appearance=NSAppearance(named:.darkAqua)
         updateUI();preferences.show(relativeTo:settingsButton.bounds,of:settingsButton,preferredEdge:.maxY)
@@ -357,19 +385,21 @@ extension MacroApp:NSTextFieldDelegate {
     }
 
     func updateDashboard() {
-        clickSwitch.state=policy.enabled ? .on:.off
-        clickStateLabel.stringValue=policy.enabled ? "开":"关";clickStateLabel.textColor=policy.enabled ? Chrome.accent:Chrome.muted
+        let vm = bedrock.dashboardPID != nil
+        let enabled = vm ? bedrock.click : policy.enabled
+        clickSwitch.state=enabled ? .on:.off
+        clickStateLabel.stringValue=enabled ? "开":"关";clickStateLabel.textColor=enabled ? Chrome.accent:Chrome.muted
         rangeRail.low=cpsMin;rangeRail.high=cpsMax
         let ready=AXIsProcessTrusted() && CGPreflightListenEventAccess()
         let invalid=notice.contains("设置未保存")
         if invalid {statusLabel.stringValue="CPS 需在 1–40 之间，且最低 ≤ 最高"}
         else if recordingHotkey {statusLabel.stringValue=notice.contains("已保留") ? "按键已占用，请换一个":"按下新快捷键 · Esc 取消"}
         else if !ready {statusLabel.stringValue="输入权限未就绪 · 在设置中检查"}
+        else if vm {statusLabel.stringValue=bedrock.connectionText + (bedrock.click ? " · 连点开" : " · 连点关")}
         else if policy.enabled {
             if !isTargetFront() {statusLabel.stringValue="持剑连点 · 等待游戏前台"}
-            else if modernVersion != nil {
+            else if modernVersion == "26.1" {
                 if swordSwitch.enabled {statusLabel.stringValue="剑斗已接管 · 普通连点暂停"}
-                else if modernVersion != "26.1" {statusLabel.stringValue="当前游戏版本不支持持剑检测"}
                 else if let reason=MeleeReadiness.problem(anchorState,now:ProcessInfo.processInfo.systemUptime) {statusLabel.stringValue=reason}
                 else {statusLabel.stringValue=policy.swordReady ? "已识别剑 · 按住左键连点":"普通连点仅支持剑 · 当前未启用"}
             }
@@ -380,9 +410,10 @@ extension MacroApp:NSTextFieldDelegate {
         statusLabel.textColor = invalid || !ready ? .systemOrange:Chrome.muted
         statusLabel.toolTip=notice
         targetLabel.stringValue=manualPID.map{"Minecraft · 实例 \($0)"} ?? (targetPIDs.isEmpty ? "Minecraft · 未连接":"Minecraft · 已识别")
+        if vm {targetLabel.stringValue="网易基岩 · " + bedrock.connectionText}
         permissionsLabel.stringValue=ready ? "输入权限已就绪":"输入权限未就绪"
         permissionControls?.isHidden=ready
-        statusItem?.button?.title=policy.enabled ? "MC ●":"MC ○"
+        statusItem?.button?.title=enabled ? "MC ●":"MC ○"
         updateBridgeUI();updateAnchorUI();updateSprintUI();updateSwordUI()
     }
     func updateBridgeDashboard() {
@@ -408,18 +439,19 @@ extension MacroApp:NSTextFieldDelegate {
         return String(message.split(separator:"；").first ?? Substring(message)).replacingOccurrences(of:"。",with:"")
     }
     func bridgeDiagnostics()->String {
-        if let version=modernVersion {
+        if let pid = bedrock.dashboardPID {return [bedrock.hosts[pid] ?? "网易基岩", bedrock.connectionText, "反引号 · 左键连点", "Control · 自动疾跑"].joined(separator:"\n\n")}
+        if modernVersion == "26.1" {
             let now=ProcessInfo.processInfo.systemUptime
             let age=lastHandReportAt.map{String(format:"%.2f 秒前",max(0,now-$0))} ?? "无"
             let current=MeleeReadiness.problem(anchorState,now:now) ?? "主手与战斗数据有效"
             let permissions="辅助功能：\(AXIsProcessTrusted() ? "已授权":"未授权")  输入监控：\(CGPreflightListenEventAccess() ? "已授权":"未授权")"
-            return ["游戏版本：\(version) · 读数组件支持 26.1",permissions,
+            return ["游戏版本：26.1",permissions,
                     bridgeDiagnosticUntil>now ? "只读检测中 · 自动输入已暂停":"当前检测：\(current)",
                     "连接：\(modernTelemetry.pid==nil ? "未连接":anchorError.isEmpty ? "已连接":anchorError)",
                     lastHandReport,"采样时间：\(age)（仅展示，不用于恢复攻击）"].joined(separator:"\n\n")
         }
         let fresh=bridgeWorldPreview.map{ProcessInfo.processInfo.systemUptime-$0.pose.time<0.25} ?? false
-        var lines=["游戏状态：\(fresh ? "已连接":"已停止")",telly.message]
+        var lines=["游戏版本：\(modernVersion ?? "1.8.9") · 状态：\(fresh ? "已连接":"已停止")",telly.message]
         if let config=telly.config {lines.append(String(format:"灵敏度 %.1f%%",config.sensitivity*200))}
         if let pose=[telly.track.latest,bridgePreview].compactMap({$0}).max(by:{$0.time<$1.time}) {
             lines.append(String(format:"XYZ %.3f / %.3f / %.3f\n朝向 %.1f / %.1f",pose.x,pose.y,pose.z,pose.yaw,pose.pitch))

@@ -41,6 +41,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     var clickObservationSession: Int?
     var clickObservationWorld: Int?
     var clickObserveAfter = 0.0
+    let bedrock = BedrockControls()
     let hardwareMouse = HardwareMouse()
     var tap: CFMachPort?
     var tapSource: CFRunLoopSource?
@@ -61,7 +62,11 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     var detectionPending = Set<pid_t>()
     var manualPID: pid_t?
     var boundHotkey: CGKeyCode = 50
-    var recordingHotkey = false
+    enum ShortcutTarget { case click, sprint }
+    var recordingTarget: ShortcutTarget?
+    var recordingHotkey: Bool { recordingTarget != nil }
+    var sprintHotkey: CGKeyCode = 59
+    var sprintHotkeyButton: NSButton!
     var hotkeyButton: NSButton!
     var cpsMin = 15.0
     var cpsMax = 20.0
@@ -194,6 +199,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         telly.supplyReady = { [weak self] state in self?.prepareBridgeSupply(state) ?? false }
         telly.placementSupplyReady = { [weak self] in self?.preparePlacementSupply() ?? false }
         autoToolEnabled.state = UserDefaults.standard.object(forKey:"autoToolEnabled") as? Bool == false ? .off:.on
+        bedrock.setMining(autoToolEnabled.state == .on)
         supplyEnabled.state = UserDefaults.standard.object(forKey:"sameBlockSupply") as? Bool == false ? .off:.on
         for control in [autoToolEnabled,supplyEnabled] {control.target=self;control.action=#selector(inventorySettingsChanged)}
         bridgeEnabled.state = UserDefaults.standard.object(forKey: "bridgeEnabled") as? Bool == false ? .off : .on
@@ -268,7 +274,8 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         if MacroPolicy.validRange(lo, hi) { cpsMin = lo; cpsMax = hi }
         minimum.stringValue = String(format: "%g", cpsMin)
         maximum.stringValue = String(format: "%g", cpsMax)
-        boundHotkey = CGKeyCode(defaults.object(forKey: "hotkey") as? Int ?? 50)
+        boundHotkey = (defaults.object(forKey:"hotkey") as? Int).flatMap { CGKeyCode(exactly:$0) } ?? 50
+        sprintHotkey = (defaults.object(forKey:"sprintHotkey") as? Int).flatMap { CGKeyCode(exactly:$0) } ?? 59
     }
 
     func buildWindow() { buildDashboard() }
@@ -291,6 +298,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "显示面板", action: #selector(showSettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "立即停止", action: #selector(emergencyStop), keyEquivalent: "").target = self
+        bedrock.install(self,in:menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出", action: #selector(quit), keyEquivalent: "").target = self
         statusItem.menu = menu
@@ -312,7 +320,9 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     }
 
     func refreshTargets() {
-        let apps = NSWorkspace.shared.runningApplications.filter {
+        let running = NSWorkspace.shared.runningApplications
+        bedrock.discover(running)
+        let apps = running.filter {
             let name = ($0.localizedName ?? "").lowercased()
             return name.contains("java") || name.contains("minecraft") || name.contains("lunar") ||
                 ($0.bundleIdentifier ?? "").lowercased().contains("minecraft")
@@ -348,6 +358,9 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         for app in apps.sorted(by: { $0.processIdentifier < $1.processIdentifier }) {
             choices.append(("\(app.localizedName ?? "游戏") · \(app.processIdentifier)", Int(app.processIdentifier)))
         }
+        for (pid,title) in bedrock.hosts.sorted(by: { $0.key < $1.key }) {
+            choices.append(("网易基岩 · " + title, Int(pid)))
+        }
         if targetPicker.itemTitles != choices.map({ $0.0 }) {
             targetPicker.removeAllItems()
             for (title, pid) in choices {
@@ -368,6 +381,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     func isTargetFront() -> Bool {
         guard let front = NSWorkspace.shared.frontmostApplication else { return false }
         let pid = front.processIdentifier
+        if bedrock.hosts[pid] != nil { return false }
         return manualPID.map { $0 == pid } ?? targetPIDs.contains(pid)
     }
 
@@ -389,7 +403,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func sleeping() { sessionSuspended = true; telly.stop("锁屏或睡眠，搭路已停止。"); suspend("已暂停：锁屏或睡眠，总开关保留。") }
+    @objc func sleeping() { bedrock.cancel();sessionSuspended = true; telly.stop("锁屏或睡眠，搭路已停止。"); suspend("已暂停：锁屏或睡眠，总开关保留。") }
     @objc func awake() { sessionSuspended = false; serviceEnabledMode() }
 
     @discardableResult func installTap() -> Bool {
@@ -415,12 +429,14 @@ final class MacroApp: NSObject, NSApplicationDelegate {
 
     func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            bedrock.cancel()
             suspend("输入监听中断，正在恢复，总开关保留。")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
         if event.getIntegerValueField(.eventSourceUserData) == eventMarker { return Unmanaged.passUnretained(event) }
         if event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid()) { return Unmanaged.passUnretained(event) }
+        if let consumed=bedrock.handle(type,event) {return consumed ? nil:Unmanaged.passUnretained(event)}
         if handleSprintControl(type,event) {return nil}
         if handleSword(type,event) {return nil}
         if type == .rightMouseUp,anchorRightHeld {
@@ -500,7 +516,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
             if bridgeManualInput.consume(manualInput,duringFinish:telly.finishing) {return nil}
         }
         if clickerConsumedRelease {return nil}
-        if type == .keyDown && bridgeEnabled.state == .on && modernVersion == nil {
+        if type == .keyDown && bridgeEnabled.state == .on {
             if bridgeChatOpen {
                 if code==36 || code==53 {bridgeChatOpen=false}
                 return Unmanaged.passUnretained(event)
@@ -511,17 +527,17 @@ final class MacroApp: NSObject, NSApplicationDelegate {
                 return Unmanaged.passUnretained(event)
             }
         }
-        if type == .keyDown && code == 17 && bridgeEnabled.state == .on && modernVersion == nil && !event.flags.contains(.maskCommand) {
+        if type == .keyDown && code == 17 && bridgeEnabled.state == .on && !event.flags.contains(.maskCommand) {
             if event.getIntegerValueField(.keyboardEventAutorepeat)==0 {setBridgeMode(bridgeMode.next)}
             suppressedKeys.insert(code)
             return nil
         }
-        if type == .keyDown && code == 15 && bridgeEnabled.state == .on && modernVersion == nil {
+        if type == .keyDown && code == 15 && bridgeEnabled.state == .on {
             traceBridge("R down repeat=\(event.getIntegerValueField(.keyboardEventAutorepeat))")
             if event.flags.contains(.maskCommand) { return Unmanaged.passUnretained(event) }
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 bridgeHoldReconciler.begin(hardwareDown:CGEventSource.keyState(.hidSystemState,key:15))
-                cancelClicks(); releaseSprint()
+                cancelClicks(); releaseSprint();forceSprint.pause()
                 if sprintKey.indexOfSelectedItem == 1 {
                     telly.stop("R 已用作疾跑键，请先改用左 Control 再搭路。")
                 } else {
@@ -595,7 +611,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         anchor.stop("已停止")
         cancelInventoryActions()
         leftClickHold.cancel()
-        if recordingHotkey {recordingHotkey=false;hotkeyButton.title=hotkeyTitle()}
+        if recordingHotkey { recordingTarget=nil; refreshShortcutButtons() }
         telly.stop("搭路已停止。松开 R 后可重新开始。")
         policy.stop()
         cancelClicks()
@@ -674,6 +690,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     func hardwareChanged(_ button: MacroMouseButton, down: Bool) {
         // Right-button input stays native; only left holds drive the clicker.
         guard button == .left else { return }
+        if !down { bedrock.physicalLeftReleased() }
         if swordSwitch.canRun(anchorState,now:ProcessInfo.processInfo.systemUptime,allowed:swordAllowed) {
             autoToolPress.cancel();cancelClicks(.left);return
         }
@@ -745,9 +762,10 @@ final class MacroApp: NSObject, NSApplicationDelegate {
 
     func updateUI() { guard window != nil else{return};updateDashboard() }
 
-    func hotkeyTitle() -> String {
-        let names:[UInt16:String]=[50:"`",0:"A",1:"S",2:"D",3:"F",4:"H",5:"G",6:"Z",7:"X",8:"C",9:"V",11:"B",13:"W",16:"Y",18:"1",19:"2",20:"3",21:"4",22:"6",23:"5",25:"9",26:"7",28:"8",29:"0",31:"O",32:"U",34:"I",35:"P",37:"L",38:"J",40:"K",45:"N",46:"M",48:"⇥",49:"␣"]
-        return names[boundHotkey] ?? "\(boundHotkey)"
+    func hotkeyTitle(_ key: CGKeyCode? = nil) -> String {
+        let names:[UInt16:String]=[59:"⌃",62:"⌃",24:"=",27:"–",30:"]",33:"[",39:"'",41:";",43:",",47:".",50:"`",0:"A",1:"S",2:"D",3:"F",4:"H",5:"G",6:"Z",7:"X",8:"C",9:"V",11:"B",13:"W",16:"Y",18:"1",19:"2",20:"3",21:"4",22:"6",23:"5",25:"9",26:"7",28:"8",29:"0",31:"O",32:"U",34:"I",35:"P",37:"L",38:"J",40:"K",45:"N",46:"M",48:"⇥",49:"␣"]
+        let selected = key ?? boundHotkey
+        return names[selected] ?? "\(selected)"
     }
 
     @objc func saveSettings() {
@@ -761,19 +779,26 @@ final class MacroApp: NSObject, NSApplicationDelegate {
     }
 
     @objc func sprintChanged() {
+        bedrock.sprintChanged()
         releaseSprint()
         UserDefaults.standard.set(sprint.state == .on, forKey: "sprint")
         UserDefaults.standard.set(sprintKey.indexOfSelectedItem, forKey: "sprintKey")
         serviceForceSprint();updateUI()
     }
 
-    @objc func recordKey() {
-        stop("请按新的开关键，Esc 取消。")
-        recordingHotkey = true
+    func refreshShortcutButtons() {
+        hotkeyButton?.title = recordingTarget == .click ? "…" : hotkeyTitle()
+        sprintHotkeyButton?.title = recordingTarget == .sprint ? "…" : hotkeyTitle(sprintHotkey)
+    }
+    func beginRecording(_ target: ShortcutTarget) {
+        recordingTarget = target
+        notice = ""
         window.makeFirstResponder(nil)
-        hotkeyButton.title = "…"
+        refreshShortcutButtons()
         updateUI()
     }
+    @objc func recordKey() { beginRecording(.click) }
+    @objc func recordSprintKey() { beginRecording(.sprint) }
 
     @objc func requestPermissions() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -792,7 +817,7 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         let report:[String:Any]=["app":Bundle.main.bundleURL.path,"version":Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
             "time":ISO8601DateFormatter().string(from:Date()),"accessibility":AXIsProcessTrusted(),
             "inputMonitoring":CGPreflightListenEventAccess(),"screenRecording":CGPreflightScreenCaptureAccess(),
-            "inputTap":tap.map{CGEvent.tapIsEnabled(tap:$0)} ?? false,"swordEnabled":swordSwitch.enabled]
+            "bedrockHosts":bedrock.hosts.values.sorted(),"bedrockConnection":bedrock.connectionText,"bedrockClick":bedrock.click,"sprintEnabled":sprint.state == .on,"inputTap":tap.map{CGEvent.tapIsEnabled(tap:$0)} ?? false,"swordEnabled":swordSwitch.enabled]
         do {try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
             try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]).write(to:folder.appendingPathComponent("permissions.json"),options:.atomic)
         } catch {traceBridge("Permission report could not be saved")}
@@ -804,14 +829,21 @@ final class MacroApp: NSObject, NSApplicationDelegate {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") { NSWorkspace.shared.open(url) }
     }
     @objc func showSettings() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
-    @objc func emergencyStop() {sprint.state = .off;sprintChanged();stop("已手动停止。")}
+    @objc func emergencyStop() {
+        bedrock.stop()
+        autoToolEnabled.state = .off
+        inventorySettingsChanged()
+        sprint.state = .off
+        sprintChanged()
+        stop("已手动停止。")
+    }
     @objc func quit() {
         if forceSprint.managesToggle {forceSprint.tick(anchorState?.sprint,now:ProcessInfo.processInfo.systemUptime,enabled:false,allowed:anchorState?.fresh(ProcessInfo.processInfo.systemUptime)==true && isTargetFront())}
         forceSprint.pause();stop("已退出。");NSApp.terminate(nil)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
-        sword.cancel();modernTelemetry.stop();sprintTelemetry.stop()
+        bedrock.stop();sword.cancel();modernTelemetry.stop();sprintTelemetry.stop()
         telly.stop("已退出。"); gameTelemetry.stop(); f3Capture.reset()
         policy.stop(); cancelClicks(); releaseSprint()
         hardwareMouse.stop()

@@ -71,27 +71,208 @@ struct TellyGameConfig {
         return raw.hasPrefix("/") ? raw : nil
     }
 
+    static func gameDirectory(arguments:[String])->String? {
+        var values:[String]=[]
+        for (index,value) in arguments.enumerated() {
+            if value=="--gameDir",index+1<arguments.count {values.append(arguments[index+1])}
+            if value.hasPrefix("--gameDir=") {values.append(String(value.dropFirst("--gameDir=".count)))}
+        }
+        guard values.count==1,let path=values.first,path.hasPrefix("/"),!path.contains("\u{0}") else{return nil}
+        return path
+    }
+
     static func parse(_ text: String, path: String) -> TellyGameConfig? {
-        let pairs = text.split(whereSeparator: \.isNewline).compactMap { line -> (String,String)? in
+        var fields: [String:String] = [:]
+        let actions = ["forward", "back", "left", "right", "sneak", "jump", "sprint"]
+        let checked = Set(actions.map { "key_key." + $0 } +
+            ["mouseSensitivity", "invertYMouse", "smoothCamera", "toggleSprint", "toggleCrouch"])
+        for line in text.split(whereSeparator: \.isNewline) {
             let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
-            return parts.count == 2 ? (String(parts[0]), String(parts[1]).trimmingCharacters(in: .whitespaces)) : nil
+            let name = String(parts[0]).trimmingCharacters(in: .whitespaces)
+            guard parts.count == 2 else {
+                if checked.contains(name) { return nil }
+                continue
+            }
+            let value = String(parts[1]).trimmingCharacters(in: .whitespaces)
+            // A partially written/merged options file must not select an
+            // arbitrary binding. Identical repeated lines are harmless.
+            if checked.contains(name), let previous = fields[name], previous != value { return nil }
+            fields[name] = value
         }
-        let fields = Dictionary(pairs, uniquingKeysWith: { _, last in last })
-        guard let sensitivity = Double(fields["mouseSensitivity"] ?? ""), sensitivity.isFinite, (0...1).contains(sensitivity),
-              fields["smoothCamera"] != "true" else { return nil }
-        // LWJGL physical key codes to macOS physical key codes; reject unsupported bindings.
-        let map: [Int:UInt16] = [16:12,17:13,18:14,19:15,20:17,21:16,22:32,23:34,24:31,25:35,
-            30:0,31:1,32:2,33:3,34:5,35:4,36:38,37:40,38:37,44:6,45:7,46:8,47:9,48:11,49:45,50:46,
-            57:49,29:59,157:62,42:56,54:60,56:58,184:61]
-        func binding(_ name: String) -> UInt16? {
-            guard let raw = Int(fields["key_key." + name] ?? "") else { return nil }
-            return map[raw]
+        guard let sensitivity = Double(fields["mouseSensitivity"] ?? ""), sensitivity.isFinite,
+              (0...1).contains(sensitivity) else { return nil }
+        for name in ["invertYMouse", "smoothCamera", "toggleSprint", "toggleCrouch"] {
+            if let raw = fields[name], raw != "true" && raw != "false" { return nil }
         }
-        guard let forward = binding("forward"), let back = binding("back"), let jump = binding("jump"), let sprint = binding("sprint"),
-              ![forward, back, jump, sprint].contains(where:{[15,17].contains($0)}), Set([forward,back,jump,sprint]).count == 4 else { return nil }
-        let left=binding("left") ?? 0, right=binding("right") ?? 2, sneak=binding("sneak") ?? 56
-        guard ![left,right,sneak].contains(where:{[15,17].contains($0)}), Set([forward,back,left,right,sneak,jump,sprint]).count==7 else{return nil}
+        // The bridge emits held keys and calibrated mouse counts. Native
+        // toggle modes and cinematic smoothing do not have those semantics.
+        guard !["smoothCamera", "toggleSprint", "toggleCrouch"].contains(where: { fields[$0] == "true" }) else { return nil }
+        let modern = actions.contains { fields["key_key." + $0]?.hasPrefix("key.") == true }
+        func binding(_ name: String, legacyDefault: UInt16? = nil) -> UInt16? {
+            guard let raw = fields["key_key." + name] else { return modern ? nil : legacyDefault }
+            return keyBinding(raw)
+        }
+        guard let forward = binding("forward"), let back = binding("back"),
+              let jump = binding("jump"), let sprint = binding("sprint"),
+              let left = binding("left", legacyDefault: 0), let right = binding("right", legacyDefault: 2),
+              let sneak = binding("sneak", legacyDefault: 56) else { return nil }
+        let keys = [forward, back, left, right, sneak, jump, sprint]
+        guard !keys.contains(where: { [15,17].contains($0) }), Set(keys).count == keys.count else { return nil }
         return TellyGameConfig(sensitivity: sensitivity, invertY: fields["invertYMouse"] == "true", forward: forward, left:left, right:right, back: back, sneak:sneak, jump: jump, sprint: sprint, path: path)
+    }
+
+    // Keep this Foundation-only file independently compilable by the legacy
+    // core harness (which does not link Sprint.swift). These physical mappings
+    // agree with SprintGameConfig.binding for the supported movement keys;
+    // menu/function/scancode/mouse bindings deliberately fail closed.
+    private static func keyBinding(_ raw: String) -> UInt16? {
+        let legacy: [Int:UInt16] = [16:12,17:13,18:14,19:15,20:17,21:16,22:32,23:34,24:31,25:35,
+            30:0,31:1,32:2,33:3,34:5,35:4,36:38,37:40,38:37,44:6,45:7,46:8,47:9,48:11,49:45,50:46,
+            57:49,29:59,157:62,42:56,54:60,56:58,184:61,
+            2:18,3:19,4:20,5:21,6:23,7:22,8:26,9:28,10:25,11:29,
+            200:126,203:123,205:124,208:125]
+        if raw.hasPrefix("key.keyboard.") {
+            let name = String(raw.dropFirst("key.keyboard.".count))
+            let letters = Array("qwertyuiopasdfghjklzxcvbnm").map(String.init)
+            let codes = [16,17,18,19,20,21,22,23,24,25,30,31,32,33,34,35,36,37,38,44,45,46,47,48,49,50]
+            if let index = letters.firstIndex(of: name) { return legacy[codes[index]] }
+            let named: [String:Int] = ["space":57,"left.control":29,"right.control":157,
+                "left.shift":42,"right.shift":54,"left.alt":56,"right.alt":184,
+                "0":11,"1":2,"2":3,"3":4,"4":5,"5":6,"6":7,"7":8,"8":9,"9":10,
+                "up":200,"left":203,"right":205,"down":208]
+            return named[name].flatMap { legacy[$0] }
+        }
+        guard let code = Int(raw) else { return nil }
+        return legacy[code]
+    }
+}
+
+// Pure launch-evidence resolver. No process, file, archive or network access.
+// Callers may supply embedded version.json bytes keyed by classpath jar path,
+// or launcher metadata keyed by the adjacent .json path. Only entries on the
+// actual classpath are consulted. A profile label is never substring-matched.
+enum MinecraftVersionResolver {
+    enum Resolution: Equatable {
+        case legacy189
+        // Identification only: the caller must still require an available
+        // telemetry profile for this exact version. No generic fallback.
+        case version(String)
+        case unsupported
+    }
+
+    static func resolve(command: String, versionJSON: [String:Data] = [:]) -> Resolution {
+        guard let version = inferredVersion(command: command, versionJSON: versionJSON) else { return .unsupported }
+        return version == "1.8.9" ? .legacy189 : .version(version)
+    }
+
+    static func resolve(arguments:[String],versionJSON:[String:Data]=[:])->Resolution {
+        guard let version=inferredVersion(arguments:arguments,versionJSON:versionJSON) else{return .unsupported}
+        return version=="1.8.9" ? .legacy189:.version(version)
+    }
+
+    // Only candidate client archives, never every dependency on the classpath.
+    static func metadataCandidates(command:String)->[String] {
+        guard let args=arguments(command) else{return []}
+        return metadataCandidates(arguments:args)
+    }
+    static func metadataCandidates(arguments args:[String])->[String] {
+        var paths:[String]=[]
+        for (i,arg) in args.enumerated() {
+            let value:String?
+            if ["-cp","-classpath","--class-path"].contains(arg),i+1<args.count {value=args[i+1]}
+            else if arg.hasPrefix("--class-path=") {value=String(arg.dropFirst("--class-path=".count))}
+            else {value=nil}
+            if let value {paths += value.split(separator:":").map(String.init).filter {
+                $0.hasPrefix("/") && $0.hasSuffix(".jar") && ($0.contains("/versions/") || $0.contains("/net/minecraft/client/"))
+            }}
+        }
+        return Array(Set(paths)).sorted()
+    }
+
+    private static func inferredVersion(command: String, versionJSON: [String:Data]) -> String? {
+        guard let args = arguments(command) else { return nil }
+        return inferredVersion(arguments:args,versionJSON:versionJSON)
+    }
+    private static func inferredVersion(arguments args:[String],versionJSON:[String:Data])->String? {
+        var labels: [String] = [], classpaths: [String] = []
+        var index = 0
+        while index < args.count {
+            let arg = args[index]
+            if ["--version", "-cp", "-classpath", "--class-path"].contains(arg) {
+                guard index + 1 < args.count, !args[index + 1].hasPrefix("-") else { return nil }
+                index += 1
+                if arg == "--version" { labels.append(args[index]) }
+                else { classpaths.append(args[index]) }
+            } else if arg.hasPrefix("--version=") {
+                labels.append(String(arg.dropFirst("--version=".count)))
+            } else if arg.hasPrefix("--class-path=") {
+                classpaths.append(String(arg.dropFirst("--class-path=".count)))
+            }
+            index += 1
+        }
+        var evidence = Set<String>(), suppliedMetadata = false
+        for entry in classpaths.flatMap({ $0.split(separator: ":").map(String.init) }) {
+            let jar = entry as NSString
+            guard jar.pathExtension == "jar" else { continue }
+            let stemPath = jar.deletingPathExtension as NSString
+            let stem = stemPath.lastPathComponent
+            let directory = jar.deletingLastPathComponent as NSString
+            let parent = directory.lastPathComponent
+            let container = (directory.deletingLastPathComponent as NSString).lastPathComponent
+            if container == "versions", stem == parent, let version = canonical(stem) { evidence.insert(version) }
+            // A generic dependency named client-X.jar is not game evidence.
+            let minecraftClient = directory.deletingLastPathComponent.hasSuffix("/net/minecraft/client")
+            let prefixes = minecraftClient ? ["minecraft-", "client-"] : ["minecraft-"]
+            for prefix in prefixes where stem.hasPrefix(prefix) {
+                var candidate = String(stem.dropFirst(prefix.count))
+                if candidate.hasSuffix("-client") { candidate = String(candidate.dropLast("-client".count)) }
+                if let version = canonical(candidate) { evidence.insert(version) }
+            }
+            for key in [entry, (stemPath as String) + ".json"] {
+                guard let bytes = versionJSON[key] else { continue }
+                suppliedMetadata = true
+                guard let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String:Any] else { return nil }
+                // inheritsFrom is the game version when id is a custom
+                // launcher profile. Embedded vanilla metadata uses id/name.
+                if let inherited = json["inheritsFrom"] {
+                    guard let raw = inherited as? String, let version = canonical(raw) else { return nil }
+                    evidence.insert(version)
+                } else {
+                    let versions = ["id", "name"].compactMap { json[$0] as? String }.compactMap(canonical)
+                    evidence.formUnion(versions)
+                }
+            }
+        }
+        // Classpath/metadata evidence takes precedence even over a profile
+        // label that happens to look like a different vanilla version.
+        if !evidence.isEmpty { return evidence.count == 1 ? evidence.first : nil }
+        guard !suppliedMetadata, labels.count == 1 else { return nil }
+        return canonical(labels[0])
+    }
+
+    private static func canonical(_ value: String) -> String? {
+        let pattern = #"\A(?:(?:1\.\d{1,2}(?:\.\d{1,2})?|(?:2[6-9]|[3-9]\d)\.\d{1,2}(?:\.\d{1,2})?)(?:-(?:pre|rc)\d{1,2})?|(?:2[6-9]|[3-9]\d)\.\d{1,2}(?:\.\d{1,2})?-snapshot-\d{1,3}|\d{2}w\d{2}[a-z])\z"#
+        return value.range(of: pattern, options: .regularExpression) == nil ? nil : value
+    }
+
+    // Shell-style quoting/escaping as found in launcher command strings.
+    // This tokenizes only; it never executes or expands the command.
+    private static func arguments(_ command: String) -> [String]? {
+        var result: [String] = [], token = ""
+        var quote: Character?, escaped = false, started = false
+        for char in command {
+            if escaped { token.append(char); escaped = false; started = true; continue }
+            if char == "\\", quote != "'" { escaped = true; started = true; continue }
+            if let current = quote {
+                if char == current { quote = nil } else { token.append(char) }
+            } else if char == "\"" || char == "'" { quote = char; started = true }
+            else if char.isWhitespace {
+                if started { result.append(token); token = ""; started = false }
+            } else { token.append(char); started = true }
+        }
+        guard quote == nil, !escaped else { return nil }
+        if started { result.append(token) }
+        return result
     }
 }
 

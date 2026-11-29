@@ -170,7 +170,13 @@ final class SwordController {
         }
         }
         if let at=attackAt {
-            if now-at>=0.10 {restoreForward();suppressSprint=false}
+            // The click still needs acknowledgement, but its old target must
+            // not retain movement suppression after manual aim or sprint intent
+            // changes. Keep the original bounded hold only for that same ray.
+            if preserveSprint || s.time<=max(aimAfter,motionAfter) ||
+               c.target?.reachable != true || c.target?.id != decisionTarget || now-at>=0.10 {
+                restoreForward();suppressSprint=false
+            }
             // Do not schedule another attack from unchanged pre-click snapshots.
             if s.tick>attackTick,c.cooldown<0.85 {attackAt=nil;recoverUntil=now+0.025;restoreForward();trace("ACK tick=\(s.tick)")}
             else if now-at>0.45 {cancel("攻击未确认 · 重新开启后重试");requiresRearm=true;return}

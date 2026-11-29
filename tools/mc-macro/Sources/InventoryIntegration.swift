@@ -9,10 +9,10 @@ extension MacroApp {
     func refreshClickContext() {
         let now=ProcessInfo.processInfo.systemUptime
         let front=NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if let version=modernVersion {
+        if modernVersion=="26.1" {
             // Modern gameplay deliberately stops the 1.8.9 reader. Never wait
             // for a legacy inventory packet that cannot arrive on this route.
-            guard version=="26.1",!sessionSuspended,!bridgeChatOpen,isTargetFront(),
+            guard !sessionSuspended,!bridgeChatOpen,isTargetFront(),
                   !CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand),
                   modernTelemetry.pid==front,let state=anchorState,state.fresh(now),now-state.time<=0.10,
                   !swordSwitch.enabled,!anchor.active,bridgeDiagnosticUntil<=now else {
@@ -61,6 +61,7 @@ extension MacroApp {
     }
 
     @objc func inventorySettingsChanged() {
+        bedrock.setMining(autoToolEnabled.state == .on)
         UserDefaults.standard.set(autoToolEnabled.state == .on, forKey:"autoToolEnabled")
         UserDefaults.standard.set(supplyEnabled.state == .on, forKey:"sameBlockSupply")
         cancelInventoryActions()
@@ -153,7 +154,7 @@ extension MacroApp {
     }
 
     func selectableSlots(_ inventory:HotbarSnapshot)->Set<Int> {
-        var reserved:Set<UInt16>=[15,17,boundHotkey]
+        var reserved:Set<UInt16>=[15,17,boundHotkey,sprintHotkey]
         if let c=telly.config {reserved.formUnion([c.forward,c.back,c.left,c.right,c.sneak,c.jump,c.sprint])}
         return Set((0..<9).filter {slot in
             guard let key=HotbarKeys.selection(slot,in:inventory,reserved:reserved) else{return false}
@@ -163,7 +164,7 @@ extension MacroApp {
 
     @discardableResult func sendHotbarSelection(_ slot:Int,inventory:HotbarSnapshot,forBridge:Bool,allowAirborne:Bool=false)->Bool {
         guard inventory.valid,(0..<9).contains(slot),slot != inventory.selected,
-              let code=HotbarKeys.selection(slot,in:inventory,reserved:[15,17,boundHotkey]),
+              let code=HotbarKeys.selection(slot,in:inventory,reserved:[15,17,boundHotkey,sprintHotkey]),
               isTargetFront(), !sessionSuspended, bridgeAccessAllowed,
               !CGEventSource.keyState(.hidSystemState,key:code),
               let origin=bridgeWorldPreview,
@@ -187,7 +188,7 @@ extension MacroApp {
                       state.world==origin.world,self.gameTelemetry.pid==pid,self.gameTelemetry.sessionID==session,
                       ProcessInfo.processInfo.systemUptime-state.pose.time+latest.age<=0.10,
                       latest.selected==inventory.selected,
-                      HotbarKeys.selection(slot,in:latest,reserved:[15,17,self.boundHotkey])==code,
+                      HotbarKeys.selection(slot,in:latest,reserved:[15,17,self.boundHotkey,self.sprintHotkey])==code,
                       latest.slots.first(where:{$0.slot==slot})?.identity==inventory.slots.first(where:{$0.slot==slot})?.identity,
                       !CGEventSource.keyState(.hidSystemState,key:code),
                       ProcessInfo.processInfo.systemUptime-began<0.075 else {return}

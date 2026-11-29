@@ -20,6 +20,7 @@ extension MacroApp {
     }
     @objc func stopBridge() { telly.stop("已手动停止搭路，松开 R 后重新开始。"); gameTelemetry.stop(); updateBridgeUI() }
     @objc func testBridgeReading() {
+        if bedrock.dashboardPID != nil {showDiagnostics();return}
         stop("只读检测：请在 15 秒内切回游戏，不会自动移动或点击。")
         forceSprint.pause()
         bridgeDiagnosticUntil = ProcessInfo.processInfo.systemUptime + 15
@@ -38,23 +39,13 @@ extension MacroApp {
 
     func serviceBridge() {
         let now=ProcessInfo.processInfo.systemUptime
-        if let version=modernVersion {
-            if gameTelemetry.pid != nil {gameTelemetry.stop()}
-            if bridgeDiagnosticUntil>0,now>bridgeDiagnosticUntil {
-                bridgeDiagnosticUntil=0
-                if lastHandReportAt==nil {anchorError="检测结束：未收到有效主手读数；请检查游戏版本与连接"}
-            }
-            if bridgeDiagnosticUntil>0,version != "26.1" {anchorError="当前版本 \(version) 暂不支持此读数组件"}
-            if now-bridgeUIAt>0.25 {bridgeUIAt=now;updateBridgeUI()}
-            return
-        }
         if (telly.held || telly.restartRequiresRelease) && bridgeHoldReconciler.released(hardwareDown:CGEventSource.keyState(.hidSystemState,key:15),now:now) {
             traceBridge("R release fallback: confirmed HID release")
             telly.release()
         }
         if bridgeTraceMessage != telly.message {bridgeTraceMessage=telly.message;traceBridge("STATE "+telly.message)}
         if bridgeDiagnosticUntil>0 && now>bridgeDiagnosticUntil {
-            bridgeDiagnosticUntil=0;telly.stop("状态读取超时，请确认正在运行原版 Java 1.8.9。");gameTelemetry.stop();updateBridgeUI()
+            bridgeDiagnosticUntil=0;telly.stop("状态读取超时，未开始移动；请检查当前实例的读数支持。");gameTelemetry.stop();updateBridgeUI()
         }
         let diagnostic=bridgeDiagnosticUntil>0
         let bridging=telly.active && telly.phase != .idle
@@ -81,31 +72,56 @@ extension MacroApp {
             return
         }
         prepareBridgeConfig(pid:pid,now:now)
-        if let runtime=bridgeRuntime {
+        guard bridgeConfigPID==pid else{return} // Never attach the old profile while a new instance is being identified.
+        let runtime=bridgeRuntime.flatMap {base in
+            Bundle.main.resourceURL.flatMap{base.adapted(version:modernVersion,resources:$0)}
+        }
+        if let runtime {
             if gameTelemetry.pid != pid {
-                do {try gameTelemetry.start(pid:pid,java:runtime.java,classes:runtime.classes,jar:runtime.jar)}
+                do {try gameTelemetry.start(pid:pid,java:runtime.java,classes:runtime.classes,jar:runtime.jar,version:modernVersion)}
                 catch {telly.stop("无法启动本地状态读取，未开始移动。");bridgeDiagnosticUntil=0;updateBridgeUI();return}
             }
         } else if bridgeRuntimeChecked && !bridgeConfigPending {
-            telly.stop("未找到状态组件或本机 JDK 9 以上环境，未开始移动。");bridgeDiagnosticUntil=0;updateBridgeUI();return
+            telly.stop("当前版本缺少完整读数适配，未开始移动。");bridgeDiagnosticUntil=0;updateBridgeUI();return
         }
         if telly.active {telly.tick(now:now,active:active && bridgeEnabled.state == .on,minimum:cpsMax,maximum:cpsMax)}
         if now-bridgeUIAt>0.25 {bridgeUIAt=now;updateBridgeUI()}
     }
 
     func prepareBridgeConfig(pid: pid_t, now: TimeInterval) {
-        if bridgeConfigPID != pid { telly.config = nil;sprintGameConfig=nil }
+        if bridgeConfigPID != pid {
+            telly.config=nil;sprintGameConfig=nil;bridgeWorldPreview=nil;bridgePreview=nil
+            cancelInventoryActions()
+            if gameTelemetry.pid != nil {gameTelemetry.stop()}
+        }
         if !bridgeConfigPending && (bridgeConfigPID != pid || now - bridgeConfigAt > 2) {
             bridgeConfigPending = true
             let findRuntime = !bridgeRuntimeChecked
             bridgeRuntimeChecked=true
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self else { return }
-                let command=self.commandLine(pid)
-                let directory = TellyGameConfig.gameDirectory(command:command)
-                let parts=command.components(separatedBy:" ")
-                let version=parts.firstIndex(of:"--version").flatMap{idx in idx+1<parts.count ? parts[idx+1].trimmingCharacters(in:CharacterSet(charactersIn:"\"")):nil}
-                let modern=version.flatMap{$0 == "1.8.9" ? nil:$0}
+                let arguments=ProcessArguments.read(pid:pid)
+                let directory=arguments.flatMap{TellyGameConfig.gameDirectory(arguments:$0)}
+                var metadata:[String:Data]=[:]
+                for jar in (arguments.map{MinecraftVersionResolver.metadataCandidates(arguments:$0)} ?? []).prefix(16) {
+                    let task=Process(),pipe=Pipe()
+                    task.executableURL=URL(fileURLWithPath:"/usr/bin/unzip");task.arguments=["-p",jar,"version.json"]
+                    task.standardOutput=pipe;task.standardError=FileHandle.nullDevice
+                    if (try? task.run()) != nil {
+                        let bytes=pipe.fileHandleForReading.readDataToEndOfFile();task.waitUntilExit()
+                        if task.terminationStatus==0,!bytes.isEmpty,bytes.count<65536 {metadata[jar]=bytes}
+                    }
+                    if metadata[jar]==nil {
+                        let json=String(jar.dropLast(4))+".json"
+                        if let bytes=FileManager.default.contents(atPath:json),bytes.count<2_000_000 {metadata[json]=bytes}
+                    }
+                }
+                let modern:String?
+                switch arguments.map({MinecraftVersionResolver.resolve(arguments:$0,versionJSON:metadata)}) ?? .unsupported {
+                case .legacy189:modern=nil
+                case .version(let version):modern=version
+                case .unsupported:modern="未识别"
+                }
                 let runtime=findRuntime ? Bundle.main.resourceURL.flatMap{GameTelemetry.Runtime.locate(resources:$0)} : nil
                 let path = directory.map { URL(fileURLWithPath: $0).appendingPathComponent("options.txt").path }
                 let sprintConfig=path.flatMap{FileManager.default.contents(atPath:$0)}.map{SprintGameConfig.parse(String(decoding:$0,as:UTF8.self))}
