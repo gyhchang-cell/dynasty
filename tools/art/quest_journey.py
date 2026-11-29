@@ -320,6 +320,22 @@ def split_boss_guides(chapters):
             jump('祭坛复战 · 摆放与信物','1000000000020006')]
         c['quests'].extend(steps)
 
+def link_armor_upgrades(chapter):
+    """Let players follow a worn piece to recipes that consume it in the same slot."""
+    from quest_story import recipe_index
+    slots = ('_helmet', '_chestplate', '_leggings', '_boots')
+    armor = {q['target']: q for q in chapter['quests']
+             if q['kind'] == 'item' and q['target'].endswith(slots) and not q.get('for_quest')}
+    recipes = recipe_index()
+    for target, upgrade in armor.items():
+        slot = target.rsplit('_', 1)[1]
+        sources = {item for recipe in recipes[target]
+                   if recipe['type'] in ('minecraft:crafting_shaped', 'minecraft:crafting_shapeless')
+                   for item in recipe['ingredients'] if item in armor and item.endswith('_' + slot)}
+        for item in sorted(sources - {target}):
+            armor[item]['description'].append(jump('留作升级 · '+clean(upgrade['title']), upgrade['id']))
+
+
 def combat_ladders(chapters):
     for c in chapters:
         groups={}
@@ -381,6 +397,7 @@ def apply(base):
         if c['file'] in TITLES:c['title']=TITLES[c['file']]
         if c['group'] not in {1,6,7}:c['group']=2
     chapters=[c for c in chapters if c['file'] not in removed]
+    link_armor_upgrades(sources['dynasty_c3'])
     redirect(chapters,mapping)
     # A single concise home directory links to live chapters only.
     home=sources['dynasty_home'];home['images']=[]

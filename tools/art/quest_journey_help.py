@@ -54,7 +54,7 @@ VANILLA_SOURCES = {
  'golden_apple':'八块金锭围住一个苹果，合成金苹果。',
 }
 MATERIAL_SOURCES = {
- 'silk':'蜘蛛掉线。9根线分三次合成3份生丝，再合成1匹丝绸。',
+ 'silk':'击败蜘蛛收集9根线，制成3份生丝，再合成1匹丝绸。',
  'gold_coin':'宫殿遗迹宝箱可出金币。工作台每9枚铜钱换1枚银币，每9枚银币换1枚金币。',
  'jade':'用铁镐开采主世界地下玉矿，取得玉。',
  'dragon_crystal':'用铁镐在主世界Y=-60至-5开采龙晶矿，取得龙晶。',
@@ -63,7 +63,7 @@ MATERIAL_SOURCES = {
  'refined_steel':'铁锭×3＋朱砂×1，无序合成精钢×2；也可用蟹甲×1配铁锭×1取得精钢×1。',
  'emperor_bone':'亲自讨伐不死始皇或龙帝取得帝骸骨，普通骷髅不掉。',
  'phoenix_feather':'在天朝的碧海云海或九霄的云海寻找凤凰，有机会掉落一至三根凤凰羽。',
- 'dragon_scale':'讨伐东海龙王取得龙鳞；先保障水下呼吸。',
+ 'dragon_scale':'先在帝陵宝箱找龙鳞，或在天朝碧海云海猎凤凰。造龙宫门要留两片。',
  'sky_token':'进入九霄天界，用自然指南针搜索“九霄仙岛”，探索并击败九霄天将，每次必掉天将令×1；首次不需要令牌召唤。',
  'sea_token':'讨伐东海龙王取得此信物。',
  'dragon_emperor_seal':'讨伐龙帝取得龙帝印，先留一枚作复战信物。',
@@ -212,6 +212,7 @@ def item_requirements(tasks):
     return amounts
 
 def simplify(q):
+    from boss_quest_guides import jump
     from quest_journey import ASSET,clean
     lines=q['description'];target=q['target']
     # One short loot line avoids a wall of repetitive chest/entity names.
@@ -270,7 +271,6 @@ def simplify(q):
             '右键使用：45秒缓降、速度III、跳跃提升II，并推开周围敌人；到期前回到安全平台。',
             f'{{image:{ASSET}wind_recipe.png width:220 height:110 align:center fit:true}}']
     if target=='dynasty:altar':
-        from boss_quest_guides import jump
         q.update(title='祭坛 · 建筑装饰',display_title='祭坛 · 建筑装饰')
         q['description'].extend(['这是装饰祭坛；召唤Boss使用另一种“法阵·祭坛”。',
             jump('法阵祭坛 · 摆放与信物','1000000000020006')])
@@ -278,7 +278,6 @@ def simplify(q):
     # kind/target/save identity. Prose must follow that actual detector.
     army=re.search(r'advancement: "dynasty:army_clear_([a-z_]+)"',q['tasks'])
     if army:
-        from boss_quest_guides import jump
         from quest_cod6 import QUESTS
         from quest_journey import ident
         boss=display_name('dynasty:'+army[1])
@@ -287,7 +286,7 @@ def simplify(q):
         q.update(title='军阵 · '+boss,display_title='军阵 · '+boss)
         q['description']=['&e完成'+boss+'军阵关卡。',
             '科举中第后到募兵台买兵。先用虎符收回野外部队，再选关卡。入场后有2分钟备战，编好队，点「出阵」，至少部署1名士兵，再点「部署后开战」。',
-            '击败场内首领并保住至少一名士兵，关卡结算胜利才记录。野外击杀不算本节点，战损会保留。',
+            '场内首领倒下，关卡结算胜利。若最后一名士兵同刻阵亡，照样过关，战损保留。野外击杀不算本节点。',
             jump('备战 · 买兵与出阵','1000000000000147'),
             jump('首领招式应对',ident('boss:'+army[1]+':应对')),
             f'{{image:{ASSET}army_stage.png width:220 height:110 align:center fit:true}}']
@@ -295,6 +294,7 @@ def simplify(q):
             q['description'].insert(3,'首次领取本节点奖励：永久增加1个万能饰品槽。')
             q['description'].insert(4,jump('军阵入场 · 科举中第','100000000000012a'))
         else:
+            q['description'][1] = '在募兵台补兵，虎符收阵后选关。进场两分钟内出阵，点「部署后开战」。'
             previous_id=stage_ids[stage-1]
             previous=display_name('dynasty:'+QUESTS[previous_id])
             q['description'][1:1]=[
@@ -302,7 +302,6 @@ def simplify(q):
                 jump('上一场军阵 · '+previous,previous_id)]
     # Keep stage effects and one actual smithing recipe; remove duplicate prose.
     if q.get('route') and q.get('subtitle')=='进阶饰品':
-        from boss_quest_guides import jump
         from quest_journey import ident
         recipe=next((s for s in q['description'] if '→' in s),None)
         q['description']=[q['description'][0],q['purpose']+'。',
@@ -334,7 +333,6 @@ def simplify(q):
     # Older optional advancements still have specific conditions; the detector
     # stays unchanged while the page explains the actual action instead of a
     # generic "look at the progress menu" placeholder.
-    from boss_quest_guides import jump
     legacy={
         'dynasty:jade_sword':[
             '&e取得玉剑×1，放入背包。',
@@ -380,6 +378,12 @@ def simplify(q):
         q.update(title='旧科举记录 · 书与笔',display_title='旧科举记录 · 书与笔',subtitle='持有检测 · 正式科举另做')
     if target in {'dynasty:beast_friend','dynasty:dynasty_root'}:
         q['icon']='{ id: "'+('dynasty:immortal_peach' if target.endswith('beast_friend') else 'dynasty:copper_coin')+'" }'
+    if q['id'] == '1000000000010000':
+        q['description'].append('第一晚可先用两根木棍和一块任意木板做木矛防身；做到木矛页时带在身上即可登记。')
+    if q['id'] == '1000000000000079':
+        q['description'].append('留好布甲。若从线开始做，布甲和升级用的丝绸合计九匹，共需81根线。')
+    if q['id'] == '1000000000000045':
+        q['description'].append(jump('留作升级 · 玉剑', '1000000000000046'))
     if target=='dynasty:dynasty_guide':
         q['description'].append('手持右键查王朝图鉴。要看任务进度，用书和石头各一份无序合成 FTB 任务书。')
     if target=='dynasty:army_led':
@@ -401,7 +405,8 @@ def simplify(q):
         direction, offering = offering_stands[target]
         q['description'].append(f'主手拿一份{offering}，右键龙口祭坛{direction}侧供台的底座。投下后在祭坛旁等小球亮起，这一位的进度记给投放者。')
     if q['id']=='1000000000090032':
-        q['description'].append('四座供台点亮后，中央还要汇聚约4.5秒。献祭需另备一枚天命玉；四象贡品不会合成它。')
+        q['unverified_source'] = True
+        q['description'].append('四座供台点亮约4.5秒后，中央才可献祭。需另备一枚天命玉；当前整合包尚未确认其生存来源。手上没有玉时可先做其他讨伐。')
     if target=='dynasty:ritual_final_offering':
         q['description'].append('主手持一枚天命玉右键中央底座，由这位玩家开启终战。献祭后留在中央64格内，保持存活并让祭坛区块加载；约12秒后开始转场。')
     cod4_help(q)

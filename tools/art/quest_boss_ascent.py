@@ -18,7 +18,7 @@ def add_boss_ascent(chapters, recipes, name):
     branches=[
         (10,'青龙','dragon_palace','dragon_king','dragon_scale','qinglong_scale','ritual_qinglong',-6,
          '带好水下呼吸药水和回程门，再进入东海龙宫。','水下迎战东海龙王，躲开潮汐位移；留意氧气。',
-         '东海龙王掉落龙鳞。先放进背包登记一片，做青龙鳞要留两片。'),
+         '帝陵宝箱、天朝的凤凰或东海龙王都能提供龙鳞。取得一片即可登记，做青龙鳞要留两片。'),
         (20,'白虎','jiuxiao','nine_heaven_general','dragon_crystal','baihu_fang','ritual_baihu',-2,
          '带缓降药水、搭路方块和回程门，进入九霄天界。','在九霄仙岛寻找天将。先离开平台边缘，再躲落雷。',
          '拾取天将掉落的龙晶，也可自行采矿。背包有一枚即可登记，做白虎牙需要两枚。'),

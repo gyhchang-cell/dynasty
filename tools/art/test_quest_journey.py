@@ -771,6 +771,8 @@ class QuestJourneyTest(unittest.TestCase):
             self.assertIn('完成',q['description'][0]);self.assertIn('军阵关卡',q['description'][0])
             self.assertIn('募兵台',text);self.assertIn('关卡结算胜利',text)
             self.assertIn('野外击杀不算本节点',text)
+            self.assertIn('同刻阵亡',text)
+            self.assertNotIn('保住至少一名士兵',text)
             self.assertNotIn('自然生成',text);self.assertNotIn('亲自击败',text)
         army=(story.ROOT/'src/main/java/com/dynasty/army/ArmyEncounters.java').read_text()
         self.assertIn('"army_clear_"+id',army);self.assertIn('troops.isEmpty()',army)
@@ -783,6 +785,48 @@ class QuestJourneyTest(unittest.TestCase):
             links = [json.loads(s) for s in q['description'] if s.startswith('{"')]
             self.assertIn(previous_id, [link['clickEvent']['value'] for link in links])
             previous_id = qid
+
+    def test_armor_upgrade_links_match_the_actual_consumed_piece(self):
+        chapter = next(c for c in self.book if c['file'] == 'dynasty_c3')
+        recipes = story.recipe_index()
+        branches = {}
+        for quest in chapter['quests']:
+            destinations = set()
+            for line in quest['description']:
+                if not line.startswith('{"'):
+                    continue
+                link = json.loads(line)
+                if not link['text'].startswith('留作升级'):
+                    continue
+                upgrade = self.after[link['clickEvent']['value']]['target']
+                self.assertTrue(any(quest['target'] in recipe['ingredients'] for recipe in recipes[upgrade]))
+                self.assertNotIn(upgrade, destinations)
+                destinations.add(upgrade)
+            if destinations:
+                branches[quest['target']] = destinations
+        for slot in ('helmet', 'chestplate', 'leggings', 'boots'):
+            self.assertEqual(branches['dynasty:dragon_scale_'+slot],
+                             {'dynasty:sea_silk_'+slot, 'dynasty:xuantian_'+slot})
+            for old in ('hunyuan', 'draco_king'):
+                self.assertIn('dynasty:hongmeng_'+slot, branches['dynasty:'+old+'_'+slot])
+
+    def test_first_dragon_gate_has_a_source_before_entering_the_palace(self):
+        gate = self.after['10000000000001d5']
+        description = ' '.join(gate['description'])
+        self.assertIn('帝陵', description)
+        self.assertIn('凤凰', description)
+        data = story.ROOT / 'src/main/resources/data/dynasty'
+        recipe = json.loads((data / 'recipes/dragon_gate.json').read_text())
+        scales = [cost for cost in recipe['ingredients'] if cost.get('item') == 'dynasty:dragon_scale']
+        self.assertEqual(len(scales), 2)
+        self.assertEqual(recipe['result']['count'], 2)
+        chest = json.loads((data / 'loot_tables/chests/imperial_mausoleum.json').read_text())
+        self.assertTrue(any(entry.get('name') == 'dynasty:dragon_scale' for pool in chest['pools']
+                            for entry in pool['entries']))
+        jade = self.after['1000000000090032']
+        self.assertEqual(jade['target'], 'dynasty:tianming_jade')
+        self.assertTrue(jade['unverified_source'])
+        self.assertIn('生存来源', ' '.join(jade['description']))
 
     def test_brewing_filters_require_the_actual_potion_and_keep_legacy_identity(self):
         c=next(c for c in self.book if c['file']=='dynasty_c1')
