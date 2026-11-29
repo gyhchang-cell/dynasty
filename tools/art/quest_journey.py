@@ -384,7 +384,9 @@ def apply(base):
     redirect(chapters,mapping)
     # A single concise home directory links to live chapters only.
     home=sources['dynasty_home'];home['images']=[]
-    q=home['quests'][0];q['description']=['选一条旅程开始；支线随时做，不要求清空所有物品。']
+    q=home['quests'][0]
+    q['description']=['从「安家与第一把兵器」开始，也可以直接点下方章节。',
+                      '想把任务书放在快捷栏，用书和石头各一份无序合成，手持右键即可翻开。']
     q['x']=0.;q['y']=0.;q['subtitle']='上方主线；向下查看支线与四门修习'
     home['autofocus_id']=q['id']
     for c in chapters:

@@ -380,6 +380,8 @@ def simplify(q):
         q.update(title='旧科举记录 · 书与笔',display_title='旧科举记录 · 书与笔',subtitle='持有检测 · 正式科举另做')
     if target in {'dynasty:beast_friend','dynasty:dynasty_root'}:
         q['icon']='{ id: "'+('dynasty:immortal_peach' if target.endswith('beast_friend') else 'dynasty:copper_coin')+'" }'
+    if target=='dynasty:dynasty_guide':
+        q['description'].append('手持右键查王朝图鉴。要看任务进度，用书和石头各一份无序合成 FTB 任务书。')
     if target=='dynasty:army_led':
         q['description']=[s for s in q['description'] if not s.startswith('上：官道驿站；')]
     if q['id']=='100000000000013a':
