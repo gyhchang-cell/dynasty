@@ -1,0 +1,27 @@
+--- reviewed-check_argv
++++ proposed-loopback-check_argv
+@@ -16,12 +16,14 @@
+     safe_props = {'apple.awt.UIElement', 'fml.earlyWindowControl', 'java.library.path', 'jna.tmpdir',
+                   'org.lwjgl.system.SharedLibraryExtractPath', 'io.netty.native.workdir',
+                   'minecraft.launcher.brand', 'minecraft.launcher.version', 'java.net.preferIPv6Addresses',
+-                  'ignoreList', 'mergeModules', 'libraryDirectory'}
++                  'ignoreList', 'mergeModules', 'libraryDirectory', 'java.io.tmpdir'}
+     require(set(props) == set(expected) | safe_props, 'Unknown/missing JVM property')
+     require(props['apple.awt.UIElement'] == 'true' and props['fml.earlyWindowControl'] == 'false', 'Background bootstrap required')
+     native = str(PROFILE / 'natives-macos-arm64')
+-    for key in ('java.library.path', 'jna.tmpdir', 'org.lwjgl.system.SharedLibraryExtractPath', 'io.netty.native.workdir'):
+-        require(props[key] == native, 'Native directory override')
++    require(props['java.library.path'] == native, 'Native library lookup override')
++    scratch = str(root / (role + '-native-scratch'))
++    for key in ('jna.tmpdir', 'org.lwjgl.system.SharedLibraryExtractPath', 'io.netty.native.workdir', 'java.io.tmpdir'):
++        require(props[key] == scratch, 'Native scratch must match the exact private role path')
+     require(props['libraryDirectory'] == str(MC / 'libraries'), 'Library root override')
+     # Reject JVM options not used by the fixed installed native launch recipe.
+     paired = {'-cp', '-p', '--add-modules', '--add-opens', '--add-exports'}
+@@ -43,5 +45,6 @@
+                 'Native role/profile binding: ' + flag)
+     require(len(argv[main + 1:]) % 2 == 0, 'Malformed game arguments')
+     game_flags = argv[main + 1::2]
++    require(not {'--server', '--port'} & set(game_flags), 'Endpoint must be provided by the private driver')
+     require(all(x.startswith('--') for x in game_flags) and len(game_flags) == len(set(game_flags)), 'Duplicate game argument')
+     return props

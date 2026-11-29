@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-22",
+  "branch": "main",
+  "run": "sweeplb02",
+  "status": "DEFAULT_NIO_FAMILY_RISK_CONFIRMED_EXPLICIT_INET_API_COMPILED",
+  "prepared_sha256": "9d59bd9d2dc64201e495a5e581c953c31eda04ef145c860b985729902110a0df",
+  "prepared_network_properties": {
+    "host": ["-Djava.net.preferIPv6Addresses=system"],
+    "peer": ["-Djava.net.preferIPv6Addresses=system"]
+  },
+  "forge_47_4_10_source_root": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10",
+  "forge_actual_ranges_and_hashes": {
+    "net/minecraft/server/network/ServerConnectionListener.java": [67, 100, "701f33d4a8d01f0c3b60a31340c2bcea4d4a9209727ae739fffc95f3b3f61064"],
+    "net/minecraft/network/Connection.java": [315, 348, "c903554d490a75576a8b6aa13779b383eab9940f94dbd6c33a8c877a6bee7627"],
+    "net/minecraftforge/network/DualStackUtils.java": [58, 119, "80762c7adf75a20cf2349d90675706593b7014b4e62b910486e0e2f28f2e9c1a"]
+  },
+  "jdk_source_archive": "/Library/Java/JavaVirtualMachines/liberica-jdk-17.jdk/Contents/Home/lib/src.zip",
+  "jdk_source_version": "Liberica 17.0.19",
+  "jdk_source_members_sha256": {
+    "java.base/sun/nio/ch/SelectorProviderImpl.java": "ba877e011072e9198732e97d4885b98dca27298964cdc3c98daf1fc6497eff72",
+    "java.base/sun/nio/ch/ServerSocketChannelImpl.java": "b5ea2afbfd5bd81fad9590cb84c2264ec3f4f4666d8f5581e59cecd385c0adf6",
+    "java.base/sun/nio/ch/SocketChannelImpl.java": "b296177fa24e1df4c77741b77852f568e803f0f5d34bcf4afe90a2808e298bdd",
+    "java.base/sun/nio/ch/Net.java": "ca305cb8fd6ee78e65ec5faecabd7ae3b8bf803bfdeee89944b59b5c60a51983",
+    "java.base/java/net/InetAddress.java": "7ed3fd1e5c561e73c3c7d3212a016a1ce3092fd850319269f001c7c26b7682ee"
+  },
+  "upstream_sources": [
+    "https://github.com/netty/netty/blob/netty-4.1.82.Final/transport/src/main/java/io/netty/channel/socket/nio/NioServerSocketChannel.java",
+    "https://github.com/netty/netty/blob/netty-4.1.82.Final/transport/src/main/java/io/netty/channel/socket/nio/NioSocketChannel.java",
+    "https://github.com/netty/netty/blob/netty-4.1.82.Final/transport/src/main/java/io/netty/channel/socket/nio/SelectorProviderUtil.java",
+    "https://github.com/openjdk/jdk17u/blob/jdk-17.0.19%2B10/src/java.base/share/native/libnet/net_util.c",
+    "https://github.com/openjdk/jdk17u/blob/jdk-17.0.19%2B10/src/java.base/unix/native/libnio/ch/Net.c"
+  ],
+  "findings": [
+    "The Forge NIO server and peer branches select the default Netty channel classes. The Netty no-argument constructors use JDK selector factories without an explicit family. The installed JDK source chooses INET6 when IPv6 is available and falls back to INET. The referenced OpenJDK implementation can create an AF_INET6 socket even with a later IPv4-address endpoint.",
+    "Forge sets address preference properties during checkIPv6. The referenced OpenJDK native library computes IPv6 availability at load, and the installed Java source caches the result. The prepared JVM's address ordering setting and a later property write cannot establish what family its listener actually uses.",
+    "An explicit JDK StandardProtocolFamily.INET channel can be supplied to the existing Netty wrappers on both roles. The detached code is type-checked only. Redirecting either native factory needs a separate audited integration that retains the original handshake and pipeline.",
+    "The current evidence validator preserves its exact AF_INET requirement. A later kernel observation is required to establish native socket family. No startup or confinement conclusion follows from this archived source comparison."
+  ],
+  "compiled": {
+    "source": "tools/cod4/sweep-native-acceptance/loopback-review-20261120/SweepIpv4Channels.java",
+    "source_sha256": "817190deddabdb8ba56c0e4310e85dd43bc8c15c6d5988cfd0edbf2429672faf",
+    "class": "build/cod4-sweep-provenance-offline-20261122/ipv4-netty-01/classes/com/dynasty/sweepdriver/SweepIpv4Channels.class",
+    "class_sha256": "455c4e8583eeafc77c505575b90033be45bdbc3868de71480f354c198933d7f2",
+    "inputs": "build/cod4-sweep-provenance-offline-20261122/ipv4-netty-01/inputs.json",
+    "inputs_sha256": "18b5c8ea3c5c4ab2e8c1284f7cdad0146919e375d3ee46787219d98a008ed240",
+    "dependency_scope": "Four exact prepared Netty 4.1.82.Final libraries independently SHA-matched before JDK 17 compilation.",
+    "javac_exit": 0
+  },
+  "game_starts": 0,
+  "socket_operations": 0,
+  "prepared_inputs_changed": false,
+  "native_admission": false
+}

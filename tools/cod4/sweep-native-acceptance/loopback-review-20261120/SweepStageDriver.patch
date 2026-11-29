@@ -1,0 +1,146 @@
+--- a/tools/cod4/sweep-native-acceptance/driver/src/com/dynasty/sweepdriver/SweepStageDriver.java
++++ b/tools/cod4/sweep-native-acceptance/driver/src/com/dynasty/sweepdriver/SweepStageDriver.java
+@@ -4,6 +4,7 @@
+ import com.dynasty.sweepqa.Probe;
+ import com.google.gson.*;
+ import net.minecraft.client.Minecraft;
++import net.minecraft.client.server.IntegratedServer;
+ import net.minecraft.client.gui.screens.*;
+ import net.minecraft.client.multiplayer.ServerData;
+ import net.minecraft.client.multiplayer.resolver.ServerAddress;
+@@ -18,6 +19,7 @@
+ import net.minecraftforge.eventbus.api.*;
+ import net.minecraftforge.fml.common.Mod;
+ import org.lwjgl.glfw.GLFW;
++import java.net.InetSocketAddress;
+ import java.nio.file.*;
+ import java.util.*;
+ import java.util.concurrent.CompletableFuture;
+@@ -28,6 +30,7 @@
+ public final class SweepStageDriver {
+  public SweepStageDriver(){}
+  static final boolean ENABLED=Boolean.getBoolean("dynasty.sweepdriver.enabled");
++ static final String LOOPBACK_CANDIDATE_SHA256="c32b9eb33bfe88cfe59e17cae76f7cef0414aa244410975d88c28b9383adc8b2";
+  static final Gson JSON=new GsonBuilder().setPrettyPrinting().create();
+  static boolean initialized,owned,host,opening,listening,connecting,done,stopping,clearSent;
+  static String role,run,planSha,phase="bootstrap",caseId="",mode="",view="",binding="",fixtureHash="",stable="";
+@@ -37,6 +40,7 @@
+  static long started,phaseAt,stopAt;
+  static final Set<String> readyMessages=new HashSet<>();
+  static CompletableFuture<?> work;
++ static CompletableFuture<SweepLoopback.Bound> hostListen;
+  static Schedule schedule;
+ 
+  /** Pure JDK schedule, independently executable without loading Minecraft or this outer class. */
+@@ -109,6 +113,7 @@
+   require(mc.gameDirectory.toPath().toRealPath().equals(host?hi:pi)&&ownOut.equals(com.dynasty.sweepqa.SweepQA.OUT.toRealPath()),"Private instance/output mismatch");
+   require(text(plan,"qa_sha256").equals(Probe.CLIENT.stamp().get("artifact")),"Wrong QA03 artifact");
+   var mods=net.minecraftforge.fml.ModList.get();require(text(plan,"driver_sha256").equals(CaseLog.sha(mods.getModFileById("dynastysweepdriver").getFile().getFilePath())),"Wrong driver artifact");
++  require(LOOPBACK_CANDIDATE_SHA256.equals(text(plan,"production_sha256")),"Plan must bind the reviewed loopback candidate");
+   require(text(plan,"production_sha256").equals(CaseLog.sha(mods.getModFileById("dynasty").getFile().getFilePath())),"Wrong private production artifact");
+   String save=text(plan,"saved_world");require(save.matches("[a-zA-Z0-9 _-]{1,100}"),"Single existing private save name required");world=hi.resolve("saves").resolve(save).toRealPath();require(world.startsWith(hi.resolve("saves").toRealPath())&&Files.isRegularFile(world.resolve("level.dat")),"Existing copied world required");
+   // Do not install a second window hook: coordinator supplies its already verified hidden bootstrap.
+@@ -123,6 +128,41 @@
+  }
+  @SubscribeEvent public static void ready(ClientChatReceivedEvent.System e){if(!ENABLED||!initialized||done)return;String s=e.getMessage().getString();if(s.startsWith("[COD4_SWEEP_READY_"+run+"_")&&readyMessages.size()<64)readyMessages.add(s);}
+  @SubscribeEvent public static void frame(RenderLevelStageEvent e){if(ENABLED&&e.getStage()==RenderLevelStageEvent.Stage.AFTER_LEVEL)frames++;}
++ static void requireEmptyPortEvidence() {
++  require(Files.notExists(bridge.resolve("port.json"),LinkOption.NOFOLLOW_LINKS)
++    && Files.notExists(bridge.resolve("port.txt"),LinkOption.NOFOLLOW_LINKS),"Existing or unreadable port evidence");
++ }
++ static boolean commandTreeReady(Minecraft mc) {
++  return mc.player.hasPermissions(2) && mc.player.connection.getCommands().getRoot().getChild("sweepqa")!=null;
++ }
++ static SweepLoopback.Bound bindHost(IntegratedServer server, UUID hostId) {
++  try {
++   require(server.getWorldPath(LevelResource.ROOT).toRealPath().equals(world),"Loaded world is not selected private copy");
++   var players=server.getPlayerList();
++   var player=players.getPlayer(hostId);
++   require(players.getPlayerCount()==1 && player!=null && !(player instanceof net.minecraftforge.common.util.FakePlayer)
++     && player.gameMode.getGameModeForPlayer()==GameType.SURVIVAL,"Expected the private survival host before binding");
++   boolean originalAuthentication=server.usesAuthentication();
++   boolean originalCheats=players.isAllowCheatsForAllPlayers();
++   SweepLoopback.Bound bound=null;
++   try {
++    server.setUsesAuthentication(false);
++    // Preserve the old private fixture permissions, previously set by publishServer.
++    players.setAllowCheatsForAllPlayers(true);
++    require(server.getProfilePermissions(player.getGameProfile())>=2,"Host lacks sweep command permission");
++    bound=SweepLoopback.bind(server);
++    players.sendPlayerPermissionLevel(player);
++    return bound;
++   } catch(Exception | Error failure) {
++    if(bound!=null)bound.close();
++    players.setAllowCheatsForAllPlayers(originalCheats);
++    server.setUsesAuthentication(originalAuthentication);
++    throw failure;
++   }
++  } catch(Exception failure) {
++   throw new IllegalStateException("Private loopback binding failed",failure);
++  }
++ }
+  static void bootstrap(Minecraft mc)throws Exception{
+   if(mc.getOverlay()!=null)return;
+   if(mc.screen instanceof net.minecraftforge.client.gui.LoadingErrorScreen)throw new IllegalStateException("Forge warning/error: no automatic bypass");
+@@ -131,22 +171,54 @@
+    if(!plan.get("bootstrap_existing_world").getAsBoolean())return;
+    if(mc.screen instanceof TitleScreen){
+     if(host&&!opening){opening=true;mc.createWorldOpenFlows().loadLevel(new TitleScreen(),world.getFileName().toString());}
+-    if(!host&&!connecting&&valid("port.json")){connecting=true;String port=Files.readString(bridge.resolve("port.txt")).trim();require(port.matches("[0-9]{1,5}")&&port.equals(text(read(bridge.resolve("port.json")),"port")),"Port binding");String address="127.0.0.1:"+port;ConnectScreen.startConnecting(new TitleScreen(),mc,ServerAddress.parseString(address),new ServerData("Private sweep bridge",address,false),false);}
++    if(!host&&!connecting&&valid("port.json")){
++     String port=Files.readString(bridge.resolve("port.txt")).trim();
++     var endpoint=read(bridge.resolve("port.json"));
++     require(port.matches("[1-9][0-9]{0,4}") && Integer.parseInt(port)<=65535
++       && port.equals(text(endpoint,"port")) && "127.0.0.1".equals(text(endpoint,"bind_address")),"Port binding");
++     String address="127.0.0.1:"+port;
++     connecting=true;
++     ConnectScreen.startConnecting(new TitleScreen(),mc,ServerAddress.parseString(address),new ServerData("Private sweep bridge",address,false),false);
++    }
+    }return;
+   }
+   require(mc.player.getUUID().toString().equals(text(plan,role+"_uuid")),"Unexpected role UUID");
+   require(mc.gameMode.getPlayerMode()==GameType.SURVIVAL,"Native survival fixture required");
+   if(host&&!listening){
+-   var server=Objects.requireNonNull(mc.getSingleplayerServer());require(server.getWorldPath(LevelResource.ROOT).toRealPath().equals(world),"Loaded world is not selected private copy");listening=true;
+-   if(!server.isPublished()){int port;try(var socket=new java.net.ServerSocket(0)){port=socket.getLocalPort();}server.setUsesAuthentication(false);require(server.publishServer(GameType.SURVIVAL,true,port),"LAN publish");}
+-   String port=""+server.getPort();Files.writeString(bridge.resolve("port.txt"),port,StandardOpenOption.CREATE_NEW);var d=stamp();d.put("port",port);write("port.json",d);
+-  }
+-  if(mc.screen!=null||frames<3)return;
++   var server=Objects.requireNonNull(mc.getSingleplayerServer());
++   require(server.getWorldPath(LevelResource.ROOT).toRealPath().equals(world),"Loaded world is not selected private copy");
++   if(hostListen==null){
++    requireEmptyPortEvidence();
++    UUID hostId=mc.player.getUUID();
++    hostListen=server.submit(()->bindHost(server,hostId));
++    return;
++   }
++   if(!hostListen.isDone())return;
++   var bound=hostListen.join();
++   try {
++    require(bound.server()==server && !server.isPublished() && bound.listener().channel().isActive()
++      && bound.address().equals(bound.listener().channel().localAddress()),"Private endpoint changed before publication");
++    requireEmptyPortEvidence();
++    String port=Integer.toString(bound.address().getPort());
++    Files.writeString(bridge.resolve("port.txt"),port,StandardOpenOption.CREATE_NEW);
++    var d=stamp();
++    d.put("port",port);
++    d.put("bind_address",bound.address().getAddress().getHostAddress());
++    write("port.json",d);
++    listening=true;
++   } catch(Exception | Error failure) {
++    bound.close();
++    throw failure;
++   }
++  }
++  if(mc.screen!=null||frames<3||!commandTreeReady(mc))return;
+   if(!exists(role+"-world-rendered"))mark(role+"-world-rendered");
+   if(!host){enter("peer-command");return;}
+   if(!valid("peer-world-rendered"))return;
+   if(work==null){var server=mc.getSingleplayerServer();work=server.submit(()->{
+-   try{var ps=server.getPlayerList().getPlayers();require(ps.size()==2&&ps.stream().noneMatch(p->p instanceof net.minecraftforge.common.util.FakePlayer),"Two real clients required");ServerPlayer a=server.getPlayerList().getPlayer(UUID.fromString(text(plan,"host_uuid"))),b=server.getPlayerList().getPlayer(UUID.fromString(text(plan,"peer_uuid")));require(a!=null&&b!=null&&a!=b&&b.connection.connection.getRemoteAddress() instanceof java.net.InetSocketAddress,"Real independent TCP peer");write("connections.json",Map.of("run",run,"plan_sha256",planSha,"players",ps.stream().map(p->Map.of("uuid",p.getUUID().toString(),"class",p.getClass().getName(),"remote",p.connection.connection.getRemoteAddress().toString())).toList()));}catch(Exception x){throw new IllegalStateException(x);}
++   try{var ps=server.getPlayerList().getPlayers();require(ps.size()==2&&ps.stream().noneMatch(p->p instanceof net.minecraftforge.common.util.FakePlayer),"Two real clients required");ServerPlayer a=server.getPlayerList().getPlayer(UUID.fromString(text(plan,"host_uuid"))),b=server.getPlayerList().getPlayer(UUID.fromString(text(plan,"peer_uuid")));require(a!=null&&b!=null&&a!=b&&b.connection.connection.getRemoteAddress() instanceof InetSocketAddress remote
++    && remote.getAddress()!=null && "127.0.0.1".equals(remote.getAddress().getHostAddress()),"Real independent loopback TCP peer");
++    require(a.hasPermissions(2) && b.hasPermissions(2),"Expected both private command permissions");write("connections.json",Map.of("run",run,"plan_sha256",planSha,"players",ps.stream().map(p->Map.of("uuid",p.getUUID().toString(),"class",p.getClass().getName(),"remote",p.connection.connection.getRemoteAddress().toString())).toList()));}catch(Exception x){throw new IllegalStateException(x);}
+   });return;}
+   if(!work.isDone())return;work.join();work=null;next();
+  }

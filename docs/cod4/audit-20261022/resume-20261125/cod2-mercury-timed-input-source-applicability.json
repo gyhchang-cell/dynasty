@@ -1,0 +1,624 @@
+{
+  "date": "2026-11-25",
+  "branch": "main",
+  "main_commit": "0815fb0d1ed038e730807924834449e6d5f97c83",
+  "scope": "沉沙玄宫水银闸 COD2，独立固定源码参考与限时输入适用性核对",
+  "status": "TIMED_INPUT_REFERENCE_APPLICABILITY_REVIEWED_OFFLINE_IMPLEMENTATION_PENDING",
+  "prior_tests": {
+    "existing_gap_assertions": 23,
+    "executed_this_batch": false,
+    "independent_clock_acceptance": "1200 占用加载刻。保留原计时验收，沿用早记、超时后记位及室隔离缺陷收据。"
+  },
+  "reference_families": [
+    {
+      "reference": "Dynasty NpcDialogue",
+      "transfer": "输入消费前当场校验。会话按玩家保存对象 UUID、维度、到期刻和候选选项，真实选择验证新鲜 token、当前状态与距离。100 刻定期清理与输入时校验并行，先核对再执行。后续节点替换 token。既有测试源码有跨玩家、旧按钮、持物变化和距离对照。",
+      "limit": "每玩家绝对期限的内存会话，不搬用 200 刻、逐节点延长或每玩家一套眼睛。"
+    },
+    {
+      "reference": "Dynasty DungeonHazard",
+      "transfer": "同地牢既有房间时钟区分阶段、短连续时差与暂态 contact。pause 或加载清临时回执，consumeContact 取走即清。",
+      "limit": "它按时钟产生机关伤害脉冲，水银兽眼由实际射击触发。长断档重预警、伤害脉冲及相位时长均不搬入。"
+    },
+    {
+      "reference": "Forge FishingRodItem + FishingHook",
+      "transfer": "真实收线入口用手中物品和所属鱼钩触发，服务端在消费时检查鱼钩资格及 nibble > 0。活动水域刻才递减咬钩窗口，有无钓获与收线提示分开。",
+      "limit": "单玩家、单钩、无持久化咬钩时钟，捕获有 Forge 取消分支。前次生态读回已经记录，沿用，不加正式参考。"
+    },
+    {
+      "reference": "Vanilla TargetBlock",
+      "transfer": "原生弹道块命中的命中点和所有者分层。排定回落刻阻止红石脉冲重触发，但后续有效撞靶仍可记统计和进度。",
+      "limit": "20/8 刻是红石输出持续期，不能用它当试炼输入期限、时钟来源或试炼成功回执。"
+    }
+  ],
+  "new_source_findings": [
+    {
+      "id": "unconfigured_eye_on_load",
+      "evidence": "兽眼 validBinding 只验 UUID、房间名及与标记控制器的几何距离。room() 会在状态库懒创建对象，初始 requiredTargets=63、timedTrial=false。只有核心 BE 的首次 ticker 才把 requiredTargets=56 与 timedTrial=true 写入共享状态，结构标记分列生成。",
+      "consequence": "仅在通用 recordTarget 对 timedTrial 为 true 的房间拦截，会遗漏兽眼先获得未配置房间的路径。本批确认为源码可达，未实际重现区块加载顺序。"
+    },
+    {
+      "id": "same_tick_arrow_before_core",
+      "evidence": "Forge ServerLevel 先 tick 箭实体，再 tickBlockEntities。正常箭碰撞会在该实体 tick 经 Projectile 回调目标方块。核心 tick 另受区块允许和每两刻门槛约束。",
+      "consequence": "截止同刻的箭可能读取上一份 trialRunning。后续须固定开窗同刻和截止同刻的接纳规则。若采用命中时严格小于1200占用刻，旧状态布尔不够，需同一房间时钟预算下处理本刻边界，避免重复推进。这里是静态调度结论。"
+    },
+    {
+      "id": "membership_and_clock_separate",
+      "evidence": "非旁观者在核心 96 格范围用于计时；门内非旁观非创造玩家用于启动、退场和重试；命中现用非旁观、距目标不超过64格。",
+      "consequence": "三种资格分开记录。是否新增射手必须在屋内或必须在本轮发射等限制，现有资料不足以锁定，避免误改组队与在途箭。"
+    },
+    {
+      "id": "constrain_callers_and_keep_old_progress",
+      "evidence": "普通封石、忘死水车泵和兽眼共用 recordTarget。现存落盘有眼位 bitmask、完成、占用计时、开门积累和奖项状态，缺逐眼时间。allowRetry 不清位。",
+      "consequence": "新资格应约束水银兽眼与同维度、实例和已确认核心，保留其他 SEAL。既有眼位无法回溯命中时刻，保留存档的进度和奖励，修复后的新写入才受资格约束。"
+    }
+  ],
+  "acceptance_cases": [
+    {
+      "case": "未启动、未配置或不可运行的核心、已超时与待重试",
+      "expected": "正常服务器箭不能推进眼位或完成状态。覆盖兽眼先加载、核心在场但不可 tick、截止刻箭先于 BE 的样本，并明确关联实例与核心。"
+    },
+    {
+      "case": "当前合法阶段的不同眼、重复箭、两人和两房间",
+      "expected": "合格输入写入同房间的一个新位，重复或跨实例不推进，被 Forge 拒绝的撞击以及客户端提示不产生眼位。三眼完成后按既有开门累积及防夹碰撞验证。"
+    },
+    {
+      "case": "开窗与截止同刻、明确定义后的恢复",
+      "expected": "在真实正常箭和核心 tick 下取启动前、启动同刻、窗口末可接受刻、截止同刻和下一刻。连续占用累积沿既有1200刻和断档规则，避免同刻两次扣减。"
+    },
+    {
+      "case": "自然退出重试与旧档",
+      "expected": "合法重试保留已有眼位，重新启动后继续记录。已有完成/奖励与非限时 SEAL 用对照验证，旧档缺少逐眼命中时刻。"
+    }
+  ],
+  "limits": [
+    "这是源码适用性复核，未形成该修复的1000个相关独立参考门槛，正式新增0。",
+    "方向对照均不构成共享、可暂停、三眼重试保留的完整实现。未实测自然射击、物理开门、当前包或保存重开。"
+  ],
+  "preservation": {
+    "old_defect_reruns": 0,
+    "old_clock_reruns": 0,
+    "production_writes": 0,
+    "game_starts": 0,
+    "shared_pack_writes": 0,
+    "tasklist_writes": 0
+  },
+  "evidence": {
+    "existing_defect": {
+      "path": "docs/cod4/audit-20261022/resume-20261125/cod2-mercury-live-phase-condition-gap.json",
+      "sha256": "0c79dc4557a2276aaa0fcf436a70b66dce384c32dbb39a72324281959eb48393"
+    },
+    "accepted_clock": {
+      "path": "docs/cod4/audit-20261022/resume-20261123/cod2-dun01-mercury-room-clock-closure.json",
+      "sha256": "0e769545cc211c49a9801a47cf916638338b23abbf759f07dce43847ee25692a"
+    },
+    "existing_fishing_read": {
+      "path": "docs/cod4/audit-20261022/ecology-availability-research/general-fishing-habitat-timed-reel-read-checkpoint-20261110.json",
+      "sha256": "2f8c3d2d896372db6667f80caea3b89ee3fc70e6bf82c9576d42cb4e0f9a7363"
+    },
+    "design": {
+      "path": "docs/blueprint-cod2/IMPLEMENTATION_MAP.json",
+      "sha256": "e64b5c2c6639c644254bd200294b5ce36040cb2d97895d196fb708dc3a00bf24"
+    },
+    "existing_eye_scope": {
+      "path": "docs/architecture/research-20261125-barbican-359/cod2-chensha-eye-block-exact-candidate.json",
+      "sha256": "434429b04c6fa0341ac9e136f337f3709ad238e55d4a3330c7d9924d8874a66c"
+    },
+    "forge_pin_index": {
+      "path": "docs/cod4/audit-20261022/legacy-migration-acceptance/sources.json",
+      "sha256": "db1406a30c96a8e8d112a569c0fc3517c428a68472c45aca333e7e56825406a7"
+    },
+    "forge_source_archive": {
+      "path": "tools/cod4/mob-load-acceptance/.work/gradle-home/caches/forge_gradle/minecraft_user_repo/net/minecraftforge/forge/1.20.1-47.4.10_mapped_official_1.20.1/forge-1.20.1-47.4.10_mapped_official_1.20.1-sources.jar",
+      "sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+    }
+  },
+  "sources": [
+    {
+      "path": "src/main/java/com/dynasty/dungeon/ChenshaPiece.java",
+      "sha256": "bdd16df6c737aa3ef9599686829f02a90df39e9a8156ee2160610bef52740d15",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          195,
+          199
+        ],
+        [
+          216,
+          231
+        ]
+      ],
+      "anchors": {
+        "196": "i+3",
+        "218": "columnX",
+        "228": "?56",
+        "229": "configureRoom"
+      },
+      "lines": 21
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonMechanismBlock.java",
+      "sha256": "3bb05c87698c773713530546bbaf498c975aca5fb2beab62cac05c9122f2b18e",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          53,
+          67
+        ]
+      ],
+      "anchors": {
+        "55": "DungeonMechanismBlockEntity::tick",
+        "64": "onProjectileHit",
+        "66": "be.hitTarget(player)"
+      },
+      "lines": 15
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonMechanismBlockEntity.java",
+      "sha256": "28641d5cdce32d2f7e056ca3266948c2aedd397fea970fad29ea6de966e1ac68",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          18,
+          35
+        ],
+        [
+          46,
+          69
+        ],
+        [
+          154,
+          157
+        ],
+        [
+          181,
+          197
+        ],
+        [
+          212,
+          228
+        ],
+        [
+          267,
+          289
+        ],
+        [
+          316,
+          326
+        ],
+        [
+          332,
+          334
+        ]
+      ],
+      "anchors": {
+        "55": "validBinding()",
+        "56": ".room(instance,roomId)",
+        "69": "Kind.SEAL",
+        "155": ">4096",
+        "156": "recordTarget(symbol)",
+        "186": "?!room.trialRunning()",
+        "192": "if(!open&&old.getValue",
+        "216": "room.configureTargets",
+        "219": "getGameTime()%2",
+        "221": "96*96",
+        "222": "room.tickRoom",
+        "269": "!p.isCreative()",
+        "270": "room.allowRetry()",
+        "271": "room.startTrial",
+        "321": "getBoolean(\"TimedTrial\")",
+        "333": "registered=false"
+      },
+      "lines": 117
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonRoomController.java",
+      "sha256": "3a934c4bd6ce3d21d7d707bce2215056f4bcfa0791b2a9f2d53b2064e891e118",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          13,
+          36
+        ],
+        [
+          50,
+          89
+        ],
+        [
+          114,
+          150
+        ]
+      ],
+      "anchors": {
+        "20": "requiredTargets=63",
+        "35": "timedTrial=timed",
+        "55": "allowRetry",
+        "63": "time-trialLastUpdate",
+        "64": "!occupied||delta<0||delta>4",
+        "68": "trialTicks>=1200",
+        "80": "progress&bit",
+        "82": "requiredTargets",
+        "89": "rewardedPlayers.add",
+        "121": "trialRunning=false",
+        "130": "RequiredTargets",
+        "149": "Math.min(1200"
+      },
+      "lines": 101
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonStateStore.java",
+      "sha256": "878c0660170df410cf370931b39fa6b3e1d081f46aba019c3f607a8b401e1539",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          10,
+          22
+        ],
+        [
+          36,
+          52
+        ]
+      ],
+      "anchors": {
+        "19": "instance+\"/\"+room",
+        "20": "new DungeonRoomController()",
+        "40": "room.load",
+        "49": "value.save()"
+      },
+      "lines": 30
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonContent.java",
+      "sha256": "9bdd5ae76932282c5c2396ea351dd8fe4940992f05c6e9c9347f8a25fb2caa27",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          29,
+          36
+        ],
+        [
+          49,
+          52
+        ]
+      ],
+      "anchors": {
+        "34": "Kind.SEAL",
+        "35": "shootable_beast_eye",
+        "51": "wangsi_sluice_controller"
+      },
+      "lines": 12
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/WangsiPiece.java",
+      "sha256": "1c4ffa7d78dad7e7f3b09dfdd38b8a9fb693e40d3289bca851fc86a49c11c278",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          106,
+          118
+        ]
+      ],
+      "anchors": {
+        "115": "configureRoom(1,false"
+      },
+      "lines": 13
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonFrameworkGameTests.java",
+      "sha256": "46c72f160afda4d1679411a6eda2a5af3f1b22e714fbc8f14fd822827106cb5a",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          230,
+          255
+        ]
+      ],
+      "anchors": {
+        "235": "tickRoom(t,true)",
+        "249": "allowRetry()&&restored.startTrial",
+        "250": "progress()==24",
+        "251": "recordTarget(5)"
+      },
+      "lines": 26
+    },
+    {
+      "path": "src/main/java/com/dynasty/dungeon/DungeonHazard.java",
+      "sha256": "c26eb62f8938135f61ca3d75b5133aaa01d0e3d0f51ad6de2b5b14c02d82806d",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          41,
+          94
+        ]
+      ],
+      "anchors": {
+        "49": "delta < 0 || delta > 4",
+        "52": "phase=Phase.WARNING",
+        "68": "contact = false",
+        "69": "consumeContact()",
+        "84": "duration() - 1",
+        "86": "contact = false"
+      },
+      "lines": 54
+    },
+    {
+      "path": "src/main/java/com/dynasty/cod3/DynastyNpcEntity.java",
+      "sha256": "dd0fcc59b738fe8070e5f1d2384589f5da8b2f24fd885efa46bcdadb4e013cc9",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          83,
+          89
+        ]
+      ],
+      "anchors": {
+        "87": "NpcDialogue.open(sp,this)"
+      },
+      "lines": 7
+    },
+    {
+      "path": "src/main/java/com/dynasty/cod3/NpcDialogue.java",
+      "sha256": "5ba57f74e5e3e73a5cc34858e4f865d8495de61be99df936852e4f5027528f96",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          26,
+          33
+        ],
+        [
+          60,
+          71
+        ],
+        [
+          82,
+          171
+        ]
+      ],
+      "anchors": {
+        "68": "UUID.randomUUID()",
+        "70": "getGameTime() + 200",
+        "89": "session.token().equals(token)",
+        "90": "!valid(player, session)",
+        "98": "session.offered().contains",
+        "99": "c.available(context)",
+        "142": "session.expires() <= player.level().getGameTime()",
+        "144": "getEntity(session.npc())",
+        "156": "getPlayerOrException",
+        "162": "% 100"
+      },
+      "lines": 110
+    },
+    {
+      "path": "src/main/java/com/dynasty/cod3/NpcDialogueGameTests.java",
+      "sha256": "7dfda1ea8eb91a4ca9a384a7941ce46ae765299203d0fc3cb1702794e83518ef",
+      "pin": {
+        "git_commit": "0815fb0d1ed038e730807924834449e6d5f97c83"
+      },
+      "ranges": [
+        [
+          66,
+          110
+        ]
+      ],
+      "anchors": {
+        "72": "Another player",
+        "76": "Old node button replayed",
+        "90": "Changed condition",
+        "105": "Distant action"
+      },
+      "lines": 45
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/server/level/ServerLevel.java",
+      "sha256": "27bd1217bf3ae58fa5990bec342fbe1b4d5136dd1db6c92ccb27fee78a310350",
+      "pin": {
+        "archive_member": "net/minecraft/server/level/ServerLevel.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          310,
+          355
+        ],
+        [
+          685,
+          701
+        ]
+      ],
+      "anchors": {
+        "323": "entityTickList.forEach",
+        "343": "tickNonPassenger",
+        "351": "tickBlockEntities()",
+        "694": ".tick()"
+      },
+      "lines": 63
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/level/Level.java",
+      "sha256": "a88ba79f97447f85f40c1029d34412788b3af3aeb65aabe12cf4a73fa29492d2",
+      "pin": {
+        "archive_member": "net/minecraft/world/level/Level.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          444,
+          474
+        ]
+      ],
+      "anchors": {
+        "453": "BlockEntity::onLoad",
+        "467": "shouldTickBlocksAt",
+        "468": ".tick()"
+      },
+      "lines": 31
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/entity/projectile/AbstractArrow.java",
+      "sha256": "3de998415e22db54e106ed1e743e14e0cc4e4f3c97fa8503d5dd115dc8528c46",
+      "pin": {
+        "archive_member": "net/minecraft/world/entity/projectile/AbstractArrow.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          167,
+          222
+        ],
+        [
+          422,
+          437
+        ]
+      ],
+      "anchors": {
+        "171": "ClipContext.Block.COLLIDER",
+        "192": "onProjectileImpactResultNullable",
+        "210": "this.discard()",
+        "216": "this.onHit(hitresult)",
+        "424": "super.onHitBlock",
+        "430": "inGround = true"
+      },
+      "lines": 72
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/entity/projectile/Projectile.java",
+      "sha256": "e6e2a35876df84dca50d6ffa48701301d70967662dbcc694c84f802d681a2ad9",
+      "pin": {
+        "archive_member": "net/minecraft/world/entity/projectile/Projectile.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          135,
+          155
+        ]
+      ],
+      "anchors": {
+        "142": "this.onHitBlock(blockhitresult)",
+        "154": "blockstate.onProjectileHit"
+      },
+      "lines": 21
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/level/block/TargetBlock.java",
+      "sha256": "ba07f71beefd29a26fe4a34501c97858b8db54e6220d2ce79d27c49f957cc6ca",
+      "pin": {
+        "archive_member": "net/minecraft/world/level/block/TargetBlock.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          25,
+          54
+        ],
+        [
+          73,
+          83
+        ],
+        [
+          97,
+          104
+        ]
+      ],
+      "anchors": {
+        "37": "getOwner()",
+        "39": "Stats.TARGET_HIT",
+        "47": "instanceof AbstractArrow ? 20 : 8",
+        "48": "hasScheduledTick",
+        "75": "scheduleTick",
+        "80": "Integer.valueOf(0)"
+      },
+      "lines": 49
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/item/FishingRodItem.java",
+      "sha256": "365e22dfa7ebae6c2560bf56f220a27d7cba5adf1dcbc7e2c63985f2101f1f82",
+      "pin": {
+        "archive_member": "net/minecraft/world/item/FishingRodItem.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          19,
+          44
+        ]
+      ],
+      "anchors": {
+        "20": "getItemInHand",
+        "23": ".retrieve(itemstack)",
+        "24": "hurtAndBreak"
+      },
+      "lines": 26
+    },
+    {
+      "path": "tools/cod4/legacy-migration-acceptance/.work/sources/minecraft-forge-1.20.1-47.4.10/net/minecraft/world/entity/projectile/FishingHook.java",
+      "sha256": "12b43867ef94b6173b08114b2bde593ed0575e80c7ca2b5592aa2955e38cf1e8",
+      "pin": {
+        "archive_member": "net/minecraft/world/entity/projectile/FishingHook.java",
+        "archive_sha256": "1b3fbc4e77b7523058b8c03ee4c9f8d9db2a6c9bb41f4afc5277f968ad1070e0"
+      },
+      "ranges": [
+        [
+          185,
+          210
+        ],
+        [
+          229,
+          240
+        ],
+        [
+          269,
+          318
+        ],
+        [
+          399,
+          450
+        ],
+        [
+          481,
+          497
+        ]
+      ],
+      "anchors": {
+        "205": "catchingFish(blockpos)",
+        "234": "isAlive()",
+        "282": "--this.nibble",
+        "314": "nextInt(this.random, 20, 40)",
+        "403": "getPlayerOwner",
+        "412": "else if (this.nibble > 0)",
+        "418": "event.isCanceled()",
+        "445": "discard()",
+        "489": "player.fishing"
+      },
+      "lines": 157
+    }
+  ],
+  "counts": {
+    "source_files": 19,
+    "read_lines": 970,
+    "anchors": 101,
+    "formal_credit_added": 0
+  }
+}

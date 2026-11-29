@@ -1,0 +1,161 @@
+{
+  "status": "INDEPENDENT_EXECUTION_REVIEW_BLOCKED_NO_ADMISSION",
+  "recorded_at": "2026-11-22T19:28:10.136061+08:00",
+  "run": "sweeplb02",
+  "delivery": {
+    "path": "docs/cod4/audit-20261022/sweep-native-acceptance/loopback-pair-sweeplb02-launcher-20261122.json",
+    "sha256": "c86748e1131bf89d6c49a64be100596e519de425302be90a65316fd4529cf4bf",
+    "bytes": 4000
+  },
+  "launcher": {
+    "path": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/launch_sweeplb02.py",
+    "sha256": "1766463486c54d5519f3374e070b6a44f7abd596a0623e9092f709f926171eeb"
+  },
+  "watchdog": {
+    "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+    "sha256": "189ae3d37becfe76964379d4fbdcaec2211fdce47ae42f34ca88610b490c221e"
+  },
+  "legacy_primitives": {
+    "path": "tools/cod4/sweep-native-acceptance/launch_pair.py",
+    "sha256": "800c27cd8005faed73fb790bc49b7165f90f7906e66c309421c2e926c14ba64e"
+  },
+  "tested_existing_suite": {
+    "result": "19 passed, 0 failed",
+    "source": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/test_sweeplb02_launcher.py"
+  },
+  "existing_positive_results": [
+    "Pinned source hashes match the launcher receipt.",
+    "The single marker claim is exclusive for the still-bound root.",
+    "The inert positive tests confirm two fresh sessions and direct-host reaping on ordinary peer spawn failure."
+  ],
+  "findings": [
+    {
+      "severity": "BLOCKER",
+      "code": "CHILD_PATHS_AND_WATCHDOG_WRITES_UNBOUND_AFTER_CLAIM",
+      "locations": [
+        {
+          "path": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/launch_sweeplb02.py",
+          "lines": [
+            294,
+            327
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            32,
+            49
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            69,
+            86
+          ]
+        }
+      ],
+      "observation": "The launcher validates and closes its root descriptor at the one-time marker claim. The watchdog then resolves the path again, discards the reviewed root identity, and uses ordinary names for logs, bridge writes and both process working directories. It checks peer and host paths before either spawn.",
+      "test_result": "A synthetic replaced root caused mock cwd values and real disposable log and result writes at a different fixture directory. A separate post-host-spawn mock allowed a replacement peer cwd through after its sole validation.",
+      "required_for_recheck": "Bind and retain reviewed root, role, scratch and bridge directory identities. Use descriptor-relative no-follow watchdog I/O. Enforce actual JVM file access to the appropriate private roots even if names are replaced after the last check. Review both launches and their dynamic loopback policy separately from directory checks."
+    },
+    {
+      "severity": "BLOCKER",
+      "code": "CHILD_ENVIRONMENT_NOT_FIXED_AT_ADMISSION",
+      "locations": [
+        {
+          "path": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/launch_sweeplb02.py",
+          "lines": [
+            108,
+            111
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/launch_sweeplb02.py",
+          "lines": [
+            317,
+            327
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            75,
+            81
+          ]
+        }
+      ],
+      "observation": "The preflight rejects standard Java and library-loader override keys in the current environment. The watchdog receives no validated environment snapshot and both Popen calls inherit ambient process state.",
+      "test_result": "An in-process mock introduced a harmless Java option after the last check. Both fake spawn calls inherited the late change and had no explicit env argument. There was no external environment mutation and no Java invocation.",
+      "required_for_recheck": "Pass a single explicitly validated, controlled environment into each Popen. Recheck or build the map at admission and bind the policy without copying secrets into receipts."
+    },
+    {
+      "severity": "BLOCKER",
+      "code": "PROCESS_GROUP_CLEANUP_DEPENDS_ON_LEADER",
+      "locations": [
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            56,
+            67
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            87,
+            131
+          ]
+        }
+      ],
+      "observation": "The watchdog creates separate sessions, but its liveness loop and signalling use leader poll only. The cleanup loop stops on a group-identity failure before reaching other owned children.",
+      "test_result": "An owned inert Python host exited after creating a member in the same group. The watchdog returned with both leader exit codes collected and no signals while the descendant remained alive. The descendant then self-exited on its fixture-only release. Another simulated group identity failure bypassed peer cleanup altogether.",
+      "required_for_recheck": "Use ownership tracking that accounts for group liveness after the immediate child exits. Handle each owned role independently during cleanup and report unresolved roles. Keep checks that prevent signalling unrelated processes."
+    },
+    {
+      "severity": "BLOCKER",
+      "code": "AWAKE_IS_NOT_CONSOLE_ADMISSION",
+      "locations": [
+        {
+          "path": "tools/cod4/sweep-native-acceptance/loopback-pair-review-20261120/launch_sweeplb02.py",
+          "lines": [
+            310,
+            323
+          ]
+        },
+        {
+          "path": "tools/cod4/sweep-native-acceptance/launch_pair.py",
+          "lines": [
+            404,
+            437
+          ]
+        }
+      ],
+      "observation": "The command checks display activity and sleep state twice. It does not establish ownership of the active console or explicit unlock. The Java exception recognizes a Gradle class name anywhere in arguments.",
+      "test_result": "The mocked awake-and-locked state passed. A synthetic unknown Java process with a Gradle class name in an ordinary argument was omitted by the blocker.",
+      "required_for_recheck": "Require active console ownership and an unambiguous unlocked result. Use a conservative Java executable-based admission check or a verified Gradle main-class check. Before the second launch, distinguish only the host already owned by this invocation from unrelated processes."
+    },
+    {
+      "severity": "REVIEW_REQUIRED",
+      "code": "UNVALIDATED_CONNECTIONS_FILE_ADVANCES_WATCHDOG",
+      "locations": [
+        {
+          "path": "tools/cod4/sweep-native-acceptance/pair_watchdog.py",
+          "lines": [
+            87,
+            103
+          ]
+        }
+      ],
+      "observation": "The startup timer accepts any is_file result at the connection receipt path and follows aliases. JSON content and run, plan, and process provenance are checked separately from watchdog readiness.",
+      "test_result": "A malformed disposable file promoted readiness and the synthetic timing probe advanced to the absolute stop boundary instead of the startup deadline.",
+      "required_for_recheck": "Use complete, fresh, current-run JSON from the bound bridge for readiness, with enough driver and owned-process evidence to distinguish it from stale or malformed data. Preserve gameplay verification as a separate check."
+    }
+  ],
+  "real_admission_written": false,
+  "actual_markers_written_or_consumed": 0,
+  "game_starts": 0,
+  "live_platform_queries": 0,
+  "prepared_role_trees_replayed": false,
+  "native_acceptance": false
+}

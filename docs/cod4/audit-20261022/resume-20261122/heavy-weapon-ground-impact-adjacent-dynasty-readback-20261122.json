@@ -1,0 +1,113 @@
+{
+  "date": "2026-11-22",
+  "branch": "main",
+  "scope": "COD4-3 line 52 adjacent Dynasty impact and single-send patterns",
+  "status": "ADJACENT_LOCAL_PATTERNS_SUPPORT_ONLY",
+  "continuation": {
+    "path": "docs/cod4/audit-20261022/resume-20261122/heavy-weapon-ground-impact-program-checkpoint-20261122.json",
+    "sha256": "479657f77061b1f44be34bdcea931f7fda578d94c64343f630d67f8aba72da2c"
+  },
+  "source_bindings": {
+    "src/main/java/com/dynasty/QinglongDescent.java": {
+      "sha256": "c5f53c39fa4936c212caf187a14ee0526673db75cc1fe8cf376d37f405f25426",
+      "ranges": [
+        {
+          "lines": [
+            29,
+            75
+          ],
+          "raw_sha256": "46836a06abcb423a0bad25760fdb1b8b5838e7f74dc4ea9dc9823dbead5bf932"
+        },
+        {
+          "lines": [
+            98,
+            163
+          ],
+          "raw_sha256": "7e8d693aea61712b13883f383ee5ab54a7a0518efa7c533438135a1b68b6aa87"
+        }
+      ]
+    },
+    "src/main/java/com/dynasty/network/DragonDescentPacket.java": {
+      "sha256": "9171a933bf0617d4c7c8083c2abc83242a88dd00d36eb02a3360c770aff99f1f",
+      "ranges": [
+        {
+          "lines": [
+            10,
+            25
+          ],
+          "raw_sha256": "38a2b6d219e0f217e01c84a391199434540936c3c9e2e78540e0b375f8e4451d"
+        }
+      ]
+    },
+    "src/main/java/com/dynasty/client/ImperialWeaponRenderer.java": {
+      "sha256": "1fae8d5d4eedda608bae46cf10a31290968d3134d9dad0883956e4aafd4565e0",
+      "ranges": [
+        {
+          "lines": [
+            69,
+            75
+          ],
+          "raw_sha256": "c3880b1ac168cce271040b44d7be1c27eb64a0f12c26de055a74f437f99c9031"
+        },
+        {
+          "lines": [
+            103,
+            111
+          ],
+          "raw_sha256": "61248d11d182886cf2942f40859e2d11e7f30b5d0ea63fff5af316a9b17c7e51"
+        }
+      ]
+    },
+    "src/main/java/com/dynasty/cod3/SevenStarFlash.java": {
+      "sha256": "6fd1b2ae74bc040ee80e07df5c5738cd81ab130480a4cd277712ad9f9feadced",
+      "ranges": [
+        {
+          "lines": [
+            27,
+            41
+          ],
+          "raw_sha256": "6c7861127178d99de35d69590c57616359b78bee0882b9c20037f750d20251ec"
+        }
+      ]
+    },
+    "src/main/java/com/dynasty/client/SevenStarFlashRenderer.java": {
+      "sha256": "b6ed2f41a98bcec6a1e6fe4ca2ce70ffe403ced3ead546065eafd88930a4d6bf",
+      "ranges": [
+        {
+          "lines": [
+            30,
+            45
+          ],
+          "raw_sha256": "0b8bdfeae4b2d5b456601ed0dfcb855a14f9039d6848d0b69c1855d3f24f3bdd"
+        }
+      ]
+    },
+    "src/main/java/com/dynasty/cod3/EquipmentFeedback.java": {
+      "sha256": "752f44cef3b598b7c14ebbec5a52d64f1df8092ed3618e276a9c565414d152ba",
+      "ranges": [
+        {
+          "lines": [
+            70,
+            89
+          ],
+          "raw_sha256": "9e61781a9bab220d84dde7d49b3181fb9d06a9af056939c24504ad1ff2270df3"
+        }
+      ]
+    }
+  },
+  "findings": [
+    {
+      "section": "Qinglong lifecycle",
+      "reusable_boundary": "QinglongDescent.java:114–131 removes due entries before re-entrant effects. At 141–151 it samples the target center before the native call, then sends one terminal outcome with the original strike id. DragonDescentPacket.java:10–24 and ImperialWeaponRenderer.java:103–110 carry the id and look up client state by it. A duplicate terminal phase can still refresh the client finish timestamp, so server consumption and client replay limits remain separate.",
+      "scope_limit": "At 53–74 the mark zeros the original LivingHurtEvent, later applies a new Qinglong-only damage source and uses target body center. It also sends a preceding start cue. This existing feature is neither a proof of terrain contact nor a model for preserving the original 3 weapons damage call or enforcing exactly one total send."
+    },
+    {
+      "section": "Seven-Star world cue",
+      "reusable_boundary": "SevenStarFlash.java:31–40 uses a fixed semantic tag and entityId -1 to keep sender coordinates in world space on existing packet 12. SevenStarFlashRenderer.java:30–45 checks dimension, age and exact packet equality with bounded active state.",
+      "scope_limit": "Producer uses a new random seed each send and obtains target position through EquipmentFeedback.java:70–89. Client duplicate filtering does not suppress two calls producing distinct packets. Existing hit hook is pre-health and this cue does not provide contact."
+    }
+  ],
+  "formal_credit_added": 0,
+  "production_changes": 0,
+  "game_starts": 0
+}

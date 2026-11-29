@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-22",
+  "branch": "main",
+  "scope": "T45 furnace UI reference continuation for stable effect-to-icon addressing",
+  "status": "ACTUAL_LOCAL_SOURCE_REVIEW_PENDING_INDEPENDENT_REFERENCE_ACCEPTANCE",
+  "sources_manifest": "docs/cod4/audit-20261022/immune-feedback-research/sources.json",
+  "source_tree": "tools/cod4/immune-feedback-research/sources",
+  "source_observations": [
+    {
+      "family": "Known effect to preserved atlas rectangles with a tooltip-bearing fallback",
+      "repository": "Mickelus/tetra",
+      "revision": "d212377491eaf2ef58ea841f0e45d532d5e69f95",
+      "source_base": "Mickelus__tetra/src/main/java/se/mickelus/tetra",
+      "files": [
+        ["effect/ItemEffect.java", 412, 431, "b2ada3b120ecf01bd14bea3513e34f706e63c34cbdf598cc0e990b71563ea906"],
+        ["items/modular/impl/toolbelt/ModularToolbeltItem.java", 142, 166, "711e000c6ca176c0fd8aeabd14a6a94ec45479f93d78415b6f6425b1f57f9cec"],
+        ["items/modular/impl/toolbelt/inventory/ToolbeltInventory.java", 244, 246, "050d6528a1ac53b899800f52bcaec3f32e70f690266551777bcd1f3880448723"],
+        ["items/modular/impl/toolbelt/gui/screen/ToolbeltScreen.java", 32, 72, "6063bf3446e568d19bb5b0fed39332de645f9fdcd5af330ed23b82070ec9e5cc"],
+        ["items/modular/impl/toolbelt/gui/screen/GuiStorageBackdrop.java", 42, 71, "abb392fa4f8c035a73d9d7bfb42ae4e2661f57bdfa13f27939717e1683f67220"],
+        ["items/modular/impl/toolbelt/gui/screen/GuiSlotEffect.java", 1, 72, "41725d75b785fc83569dacbce5113de2cb39bac56af8ee96ef0341b543123635"]
+      ],
+      "finding": "Module effects resolve to canonical interned objects by key and pass into the screen. Known effects select fixed atlas rectangles by object identity. Iteration controls layout positions. An unhandled effect gets a neutral '?' while its actual keyed tooltip remains available.",
+      "application": "Preserve the 40 reviewed furnace rectangles. Distinguish an existing trait with no visual mapping from an empty slot, and keep its source tooltip and interaction."
+    },
+    {
+      "family": "Namespaced gameplay effect key to a standalone picture resource",
+      "repository": "iron431/irons-spells-n-spellbooks",
+      "revision": "9a88991f5ec6e4f076278a9c11dcaf1281980f20",
+      "source_base": "iron431__irons-spells-n-spellbooks/src/main/java/io/redspace/ironsspellbooks",
+      "files": [
+        ["api/registry/SpellRegistry.java", 49, 81, "469037e9fd2ca52fa10ee4c355499b4ddb812d91830d86b00c9ed7440b250d17"],
+        ["api/spells/SpellData.java", 19, 61, "ba535609f9f5456ee2e2cacf2c45d15372409b5057141473044dafe41b13a601"],
+        ["api/spells/AbstractSpell.java", 78, 100, "37219541e6b89ca5a820b7d8cee9ab09bc7b0ed7099ef5a249b290f8c1e0b2c7"],
+        ["gui/overlays/SpellBarOverlay.java", 71, 139, "66340a4e940a3f224b0fa0b2621c7d79f5a52aa24237bee82d8be22fc3d2a491"],
+        ["gui/overlays/SpellWheelOverlay.java", 160, 197, "f6454d1fae50be735081862533568f26bd9dd003af76a6244177156d453d16d0"]
+      ],
+      "finding": "SpellData serializes the registry ResourceLocation. The registry loads that effect or its none sentinel. One helper constructs a namespaced texture path independently of where hotbar or wheel layout places the spell.",
+      "application": "An approved extra crest sprite can use a stable effect-specific resource. Multiple render views consuming the same resolver represent one mechanism. The none sentinel covers registry lookup and the inspected call sites do not establish fallback for a missing PNG. This source targets 1.21.1."
+    },
+    {
+      "family": "Namespaced gameplay effect key to a standalone picture resource",
+      "repository": "ZsoltMolnarrr/SpellEngine",
+      "revision": "42dc472183d8c139e741961eefda05eddc7630f8",
+      "source_base": "ZsoltMolnarrr__SpellEngine/common/src/main/java/net/spell_engine",
+      "files": [
+        ["client/util/SpellRender.java", 1, 10, "a0751aa54643ce0ed88aa5ef17f7996c01262235c26c257ba65256c6044c10b6"],
+        ["client/gui/HudRenderHelper.java", 61, 105, "605e0064366c1e83a9de6c465a70188b7dd0dae572d942eb978645387549fb36"]
+      ],
+      "finding": "The HUD passes the effect registry identifier into a namespaced icon-path helper for both hotbar and casting. Item-backed slots use their own item rendering input.",
+      "deduplication": "Same icon addressing mechanism as the Iron spell-icon family. The second renderer and item-backed branch supply supporting context."
+    }
+  ],
+  "current_catalog_static_checks": {
+    "multi_material_effects": 28,
+    "effect_ids_with_distinct_localization_keys_across_aliases": ["dynasty:cinnabar", "dynasty:xuanwu_shell", "dynasty:poison_ward"],
+    "alias_group_counts": {"dynasty:cinnabar": 5, "dynasty:xuanwu_shell": 4, "dynasty:poison_ward": 3},
+    "safe_render_binding": "Use the existing effect identity to resolve the visual, then read name and description from the actual selected material row. Existing slot tags remain material keys. Preserve the loader's dynasty-only namespace contract.",
+    "bundled_resourcepack_overrides": {
+      "target_paths": ["assets/dynasty/textures/gui/infusion_crests.png", "assets/dynasty/textures/gui/infusion.png"],
+      "archives": [
+        ["modpack/resourcepacks/dynasty-quest-guides-v3.zip", 111, "251bfa4522b87242e58c265e3e84e271a750243c011916c1e8e41e386d6bcc1d"],
+        ["modpack/resourcepacks/dynasty-three-pixel-samples.zip", 4, "0a07b3e1e49a8b49f2ae29101d1bcedc57a0a10718c55693dfa68494e6e7a17a"]
+      ],
+      "matching_members": 0,
+      "scope": "Only bundled archive member names. Third-party overrides and native resolution order remain outside this observation."
+    }
+  },
+  "candidate_distinct_families_this_batch": 2,
+  "independently_accepted_formal_reference_credit": 0,
+  "applicable_1000_gate_established": false,
+  "production_changes": 0,
+  "asset_changes": 0,
+  "game_starts": 0
+}
