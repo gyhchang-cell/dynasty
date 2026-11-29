@@ -48,3 +48,36 @@ def list_compounds(text, field):
 def object_id(block):
     match=re.search(r'\bid:\s*"([0-9a-fA-F]{16})"',block)
     return match[1] if match else None
+
+
+def inline_fields(compound):
+    """Read the outer fields of a comma-delimited generated task or item stack."""
+    if not (compound.startswith("{") and compound.endswith("}")):
+        raise ValueError("Expected an inline FTB compound")
+    fields = {}
+    start = 1
+    depth = 0
+    quoted = escaped = False
+    for index, char in enumerate(compound[1:], 1):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in "[{":
+            depth += 1
+        elif depth and char in "]}":
+            depth -= 1
+        elif not depth and char in ",}":
+            field = compound[start:index].strip()
+            if field:
+                key, value = field.split(":", 1)
+                fields[key.strip()] = value.strip()
+            start = index + 1
+    if quoted or depth or start != len(compound):
+        raise ValueError("Malformed inline FTB compound")
+    return fields

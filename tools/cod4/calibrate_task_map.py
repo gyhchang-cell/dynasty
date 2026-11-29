@@ -7,9 +7,12 @@ from pathlib import Path
 import csv,io,json,re,sys,collections
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tools/art'))
-from quest_snbt import list_compounds,object_id
+from quest_snbt import inline_fields, list_compounds, object_id
 DATA=ROOT/'src/main/resources/data/dynasty'
 MAP=ROOT/'docs/cod4/content-task-map.tsv'
+node_id = r'[0-9a-fA-F]{16}'
+edge = rf'{node_id}<-(?:none|{node_id}(?:,{node_id})*)'
+edge_list = rf'FTB dependencies:{edge}(?:;{edge})*(?=;|$)'
 drop_audit={r['mob']:r for r in json.loads((ROOT/'docs/cod4/secondary-drop-audit.json').read_text())['rows']}
 rows=list(csv.DictReader(MAP.open(),delimiter='\t'));fields=list(rows[0]);assert len(fields)==13
 links=collections.defaultdict(list);quest_count=0
@@ -22,23 +25,35 @@ for file in sorted((ROOT/'modpack/config/ftbquests/quests/chapters').glob('*.snb
         rewards=list_compounds(inner,'rewards')
         reward=[]
         for block in rewards:
-            kind=re.search(r'\btype:\s*"([^"]+)"',block)
-            if kind and kind[1]=='xp':
-                amount=re.search(r'\bxp:\s*(\d+)',block);reward.append('xp='+amount[1] if amount else 'PENDING: legacy value is not read by installed XPReward.readData')
-            elif kind and kind[1]=='item':
-                count=re.search(r'\bcount:\s*(\d+)',block)
-                reward+=[item+' x'+(count[1] if count else '1') for item in re.findall(r'\bid:\s*"((?:dynasty|minecraft):[^"]+)"',block)]
-            elif kind and kind[1]=='command':
-                command=re.search(r'\bcommand:\s*("(?:\\.|[^"\\])*")',block)
-                reward.append('command='+json.loads(command[1]) if command else 'command (see node)')
-            elif kind:reward.append(kind[1]+' (see node)')
+            values = inline_fields(block)
+            kind = json.loads(values.get('type', '""'))
+            if kind == 'xp':
+                reward.append('xp='+values['xp'] if 'xp' in values else 'PENDING: legacy value is not read by installed XPReward.readData')
+            elif kind == 'item':
+                item = json.loads(inline_fields(values['item'])['id'])
+                reward.append(item+' x'+values.get('count', '1'))
+            elif kind == 'command':
+                reward.append('command='+json.loads(values['command']) if 'command' in values else 'command (see node)')
+            elif kind:
+                reward.append(kind+' (see node)')
         for task in list_compounds(inner,'tasks'):
-            kind=re.search(r'\btype:\s*"([^"]+)"',task)
-            if not kind:continue
-            keys=set(re.findall(r'\b(?:id|entity):\s*"dynasty:([^"]+)"',task))
-            adv=re.search(r'\badvancement:\s*"dynasty:([^"]+)"',task)
-            if adv and adv[1].startswith('cod4_'):keys.add(adv[1].removeprefix('cod4_obtain_').removeprefix('cod4_'))
-            for key in keys:links[key].append(dict(chapter=file.stem,node=identity,type=kind[1],target=adv[1] if adv else key,deps=deps,rewards=reward))
+            values = inline_fields(task)
+            kind = json.loads(values['type'])
+            if kind == 'advancement':
+                target = json.loads(values['advancement'])
+                if not target.startswith('dynasty:cod4_'):
+                    continue
+                target = target.removeprefix('dynasty:')
+                key = target.removeprefix('cod4_obtain_') if target.startswith('cod4_obtain_') else target.removeprefix('cod4_')
+            elif kind in ('item', 'kill'):
+                field = inline_fields(values['item'])['id'] if kind == 'item' else values['entity']
+                target = json.loads(field)
+                if not target.startswith('dynasty:'):
+                    continue
+                target = key = target.removeprefix('dynasty:')
+            else:
+                continue
+            links[key].append(dict(chapter=file.stem,node=identity,type=kind,target=target,deps=deps,rewards=reward))
 recipes=collections.defaultdict(list);uses=collections.defaultdict(list)
 def input_items(value):
     if isinstance(value,dict):
@@ -66,9 +81,16 @@ advanced={'beichen_spear','chengying_sword','fengling_bow','leifu_staff'}
 mechanisms={'entity':'Native forge:add_spawns secondary_<ID> -> SpawnPlacements registered NATURAL predicate SecondarySpawnHooks.eligible; existing LoadedStructureRegions/connectedWater/native standing-space/obstruction, main-thread FULL-loaded footprint only, no independent spawn loop; original egg/command/spawner entrance retained, incomplete CHUNK_GENERATION declines before server query; SecondaryMob AI/contactAttack/dropCustomDeathLoot; no invented quest hook','effect':'ExpansionEffects.apply and effect tick; EffectPresentation.added/removed/expired; no independent quest','armor':'EquipmentBehaviors.equipment/refresh/hurt/block/tick; DynastySetBonus; actual set-count EQUIP is intrinsic','accessory':'DynastyTrinkets.activeIds/tick/apply and EquipmentBehaviors.refresh/hurt; actual Curios EQUIP is intrinsic','interaction':'SmallInteractions.Site.use -> persisted site_<ID>_start/next/count/done -> DynastyAdvancements.award(cod4_<ID>)','weapon':'FTB native item-task detection; original weapon combat; no invented use restriction'}
 gaps={}
 for row in rows:
-    ident,kind=row['CONTENT_ID'],row['TYPE'];found=list(links.get(ident,[]))
-    if kind=='armor':
-        for suffix in ['helmet','chestplate','leggings','boots']:found+=links.get(ident+'_'+suffix,[])
+    ident,kind=row['CONTENT_ID'],row['TYPE']
+    item_keys = [ident] if kind in ('item', 'weapon', 'accessory') else []
+    if kind == 'armor':
+        item_keys = [ident+'_'+suffix for suffix in ('helmet', 'chestplate', 'leggings', 'boots')]
+    found = [entry for key in item_keys for entry in links[key]
+             if entry['type'] == 'item' or entry['target'].startswith('cod4_obtain_')]
+    if kind == 'interaction':
+        found = [entry for entry in links[ident] if entry['target'] == 'cod4_'+ident]
+    elif kind == 'entity':
+        found = [entry for entry in links[ident] if entry['type'] == 'kill']
     stages=sorted({entry['chapter']+':'+entry['node'] for entry in found})
     row['CURRENT_TASK']=';'.join(sorted({entry['chapter'] for entry in found})) or 'NO_CURRENT_TASK_LINK'
     row['TASK_STAGE']=';'.join(stages) if stages else ('建议接 dynasty_story_03 环境调查；未创建节点' if kind=='entity' else '内在装备/效果行为，无独立节点')
@@ -89,8 +111,7 @@ for row in rows:
     if ident=='ancient_well':row['PROGRESS_HOOK']='Site.use -> useWell -> original persisted Site start/next/completion; SecretTracker.deliverWellWater -> original cod3_progress_8 seven real water deliveries -> original dimension/player secret_8 claim; cod4_ancient_well advancement bridges existing node; no separate quest/claim engine'
 
     rewards=sorted({reward for entry in found for reward in entry['rewards']});mode=['FTB node rewards: '+(','.join(rewards) if rewards else 'none')]
-    outputs=recipes.get(ident,[])
-    if kind=='armor':outputs=sorted({recipe for suffix in ['helmet','chestplate','leggings','boots'] for recipe in recipes.get(ident+'_'+suffix,[])})
+    outputs = sorted({recipe for key in item_keys for recipe in recipes[key]})
     if ident in drop_audit:
         loot=drop_audit[ident]
         mode.append('Original native entity loot primary55% pool unchanged; native player-kill-only secondary low-rate1unit existing-item aliases: '+','.join(x['alias']+'->'+x['id']+' ('+x['actual_use']+')' for x in loot['added_native_existing_items'])+'; all30/31 native LootDataManager loads, environmental rejection/native real recipe-fuel-brew acceptance and actual native player DamageSource death/nonreplay tested; no new item registry or mythical fox/palace pearl shortcuts; real survival/network multiplayer pending')
@@ -101,7 +122,8 @@ for row in rows:
     if ident in school:
         path=school[ident];mode.append('SchoolProgression.reconcile: '+('rank>=3 OR owned branch discovers branch_'+ident+' and its _advance' if ident in advanced else 'rank>=1 OR owned base/branch discovers '+ident+' and original two school ornaments')+'; original rank 1/3/6/10 attained milestones backfilled; no FTB/rank craft or use prohibition')
     if ident in supplies:mode.append('ContentProgress.reconcile discovers cod4/'+ident+'; crafting advances legacy cod4_obtain ID; USE effects do not award craft records')
-    if ident in uses:mode.append('actual recipe ingredient uses: '+','.join(sorted(uses[ident])))
+    ingredients = sorted({recipe for key in item_keys for recipe in uses[key]})
+    if ingredients:mode.append('actual recipe ingredient uses: '+','.join(ingredients))
     if kind=='interaction':
         gain={'wayside_shrine':'LUCK 2400 ticks','nameless_tomb':'LUCK 2400 ticks','old_weapon_rack':'tie_jian with 25% remaining durability','herb_spot':'2 tea','abandoned_armory':'1 qimen_gear','ancient_well':'clear YIN and SOUL','mortuary_room':'clear YIN and SOUL','wayside_tea_stall':'clear POISON','old_bellows':'3 iron nuggets + actual furnace assistance','broken_waterwheel':'2 copper coins + shared world_02 flag'}.get(ident,'2 copper coins')
         mode.append('actual one-time Site.use completion: '+gain+'; personal cod4_'+ident+' advancement; incomplete secret steps noted explicitly')
@@ -147,7 +169,10 @@ for row in rows:
     if ident in extra:mode.append(extra[ident])
     if not outputs and not found:mode.append('intrinsic effects/loot only; no claimed recipe, shop or FTB unlock')
     row['REWARD_MODE']='; '.join(mode)
-    row['MULTIPLAYER_CREDIT']='personal vanilla advancement; native FTB TeamData task progress; reward ownership follows original node team_reward/default_reward_team; real multiplayer pending' if found else 'wearer/target entity only; no quest credit'
+    credit = 'native FTB TeamData task progress; reward ownership follows original node team_reward/default_reward_team; real multiplayer pending'
+    if any(entry['type'] == 'advancement' for entry in found):
+        credit = 'personal vanilla advancement; '+credit
+    row['MULTIPLAYER_CREDIT'] = credit if found else 'wearer/target entity only; no quest credit'
     row['REPEATABLE']='false (existing one-time nodes)' if found else 'n/a (intrinsic behavior)'
     compat='Registry IDs and existing node IDs retained; completed advancement/FTB rewards not manually replayed; real old-world restart pending'
     if ident in supplies:compat+='; old completed legacy cod4_obtain kept; new progress only from actual crafting'
@@ -196,7 +221,14 @@ for row in rows:
         hint='Remaining material functions belong to existing Stage '+','.join(stages)+'; native workshop/NPC integration pending, not an invented new mainline'
         if hint not in notes:notes+='; '+hint
     deps=';'.join(sorted({entry['node']+'<-'+(','.join(entry['deps']) or 'none') for entry in found}))
-    if deps:notes=re.sub(r';? ?FTB dependencies:.*','',notes)+'; FTB dependencies:'+deps
+    # Only replace the generated edge list. Later native acceptance notes belong to the row.
+    if re.search(edge_list,notes):
+        if deps:
+            notes=re.sub(edge_list,'FTB dependencies:'+deps,notes,count=1)
+        else:
+            notes=re.sub(r'(?:; )?'+edge_list,'',notes,count=1)
+    elif deps:
+        notes+='; FTB dependencies:'+deps
     row['NOTES']=notes
 out=io.StringIO();writer=csv.DictWriter(out,fieldnames=fields,delimiter='\t',lineterminator='\n');writer.writeheader();writer.writerows(rows);MAP.write_text(out.getvalue())
 assert len(list(csv.DictReader(io.StringIO(out.getvalue()),delimiter='\t')))==len(rows)
