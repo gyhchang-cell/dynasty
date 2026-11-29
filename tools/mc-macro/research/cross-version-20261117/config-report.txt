@@ -1,0 +1,54 @@
+2026-11-17 — offline configuration/version resolver work, existing main
+
+Owned changes:
+  Sources/F3Model.swift
+  research/cross-version-20261117/config-tests.swift
+  research/cross-version-20261117/config-report.txt
+
+TellyGameConfig now accepts LWJGL2 numeric and modern key.keyboard.* physical
+bindings. Explicit unknown/mouse/menu/function/scancode bindings, duplicate
+movement keys, R/T conflicts, conflicting option lines, nonfinite/out-of-range
+sensitivity, malformed booleans, smoothing and native toggle modes fail closed.
+Legacy absent left/right/sneak defaults remain compatible with Tests/main.swift;
+modern configurations require all seven movement bindings. No Sprint.swift
+dependency was added to the old core harness. No controller geometry changed.
+
+Public pure API:
+  MinecraftVersionResolver.resolve(command: String,
+      versionJSON: [String: Data] = [:]) -> MinecraftVersionResolver.Resolution
+  .legacy189       confirmed exact 1.8.9 evidence only
+  .version(String) another identified version; caller must require exact profile
+  .unsupported     unknown/custom-only/missing/invalid/conflicting evidence
+
+versionJSON keys are classpath jar paths for embedded version.json bytes, or
+adjacent .json paths for launcher metadata. Only actual classpath entries are
+consulted. Canonical vanilla jar layouts and supplied id/name/inheritsFrom
+metadata outrank --version labels. No substring inference from old1.8.9 or mod
+labels. old1.8.9 backed by an actual 1.8.9 jar or metadata resolves .legacy189;
+the unverified label alone resolves .unsupported. The API performs no I/O.
+BridgeIntegration was not edited: its owner must explicitly handle all cases;
+unsupported must never be converted to a nil/legacy fallback.
+
+Validation: 459 standalone offline assertions passed with F3Model.swift only.
+Includes all requested modern version labels, custom profiles, quoted/escaped
+classpath paths, metadata inheritance, conflicts, actual options serialization,
+all seven action bindings, mouse rejection, remaps and calibration boundaries.
+The existing Tests/main.swift core suite also passed without source/harness or
+build.sh changes by this worker. git diff --check passed for F3Model.swift.
+
+Compiler: /usr/bin/swiftc -sdk
+  /Library/Developer/CommandLineTools/SDKs/MacOSX15.5.sdk -swift-version 5
+  -vfsoverlay .build/sdk-overlay.json
+Reused the existing project overlay for the host SDK's missing MacErrors.h;
+no downloads. Config compilation inputs: Sources/F3Model.swift and config-tests.swift.
+Core inputs: Sources/{Policy,F3Model,InventoryPolicy,GameTelemetry,TellyController}.swift
+and Tests/main.swift. Both compiler and test exit codes were 0.
+Executables, compile/test logs, TMPDIR, Clang and Swift module caches are under
+research/cross-version-20261117/.build/{config,core}/ inside this project.
+
+Tested SHA-256:
+F3Model.swift: f5cc6af0555b261b92de12d9e375fae22570dc8508cdfafde10cf97a636c59c1
+config-tests.swift: ffd1dbf45b57bb88982007e1269994e1a71b46a26e25e186e18b74169e4a0990
+
+No game/app launch, focus/permissions/sound changes, installs, commits or pushes.
+Offline checks do not establish game acceptance. Other workers' edits were left alone.

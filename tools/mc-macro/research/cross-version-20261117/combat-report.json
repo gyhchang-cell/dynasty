@@ -1,0 +1,201 @@
+{
+  "date": "2026-11-17",
+  "task": "Sword controller read-only review and narrow pending-click movement fix",
+  "branch": "main",
+  "scope": {
+    "production_file": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/Sources/Combat.swift",
+    "owned_report_test_prefix": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/research/cross-version-20261117/combat",
+    "other_production_files_written": [],
+    "commits_created": false
+  },
+  "instructions_read": [
+    "/Users/a15356015027/Desktop/dynasty/AGENTS.md",
+    "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/AGENTS.md",
+    "/Users/a15356015027/.codex/skills/find-skills/SKILL.md"
+  ],
+  "finding": {
+    "location": "Sources/Combat.swift:172 (pending attack acknowledgement)",
+    "cause": "The pending-click branch returned before target/aim episode checks. A W release used for a falling critical could remain active for the original 100ms after the click even when manual aim changed, became invalid, or independent sprint was enabled.",
+    "reproducer": [
+      "10.000: falling, sprinting, cooldown 0.84; prepare critical by temporarily releasing W.",
+      "10.040: actual sprint off, cooldown 0.92; emit one critical click, retain pending acknowledgement.",
+      "10.060: fresh crosshair points to target 43 instead of 42, cooldown remains 1.0 (no ACK). Before: forward callbacks [true], sprint suppression true. After: [true,false], suppression false, still exactly one click and pending ACK."
+    ],
+    "latency_scope": "Synthetic transition 20ms after click now releases immediately on that observed transition, instead of waiting until the original 100ms release bound. Not a measurement of live game/network latency."
+  },
+  "fix": {
+    "description": "While awaiting acknowledgement, restore forward and clear sprint suppression if preserveSprint is enabled, the ray predates the manual-motion barrier, the target is missing/unreachable, or its id differs from the decision target. Retain the original 100ms hold bound for an unchanged valid ray.",
+    "preserved": [
+      "Manual aim only; no target acquisition/camera/game-state writes.",
+      "Pending attack remains pending after a target or aim change; no automatic second click.",
+      "ACK still requires s.tick > attackTick and c.cooldown < 0.85.",
+      "Missing ACK still cancels after >0.45s and requires explicit rearm.",
+      "Ordinary/critical/escape cooldown thresholds unchanged.",
+      "Existing critical preparation and same-target post-click bounded hold unchanged.",
+      "Damage/jump-reset processing still precedes the ACK wait; duplicate damage does not jump twice.",
+      "Native right button/item use, world/slot/focus/freshness guards unchanged.",
+      "No anticheat evasion, randomization, packet/client identity changes."
+    ]
+  },
+  "validation": {
+    "baseline_controller_sha256": "2ce9035bb22fe76e7ab1c7eda3c6bb0b170e55b5f444445d5ad4addd92fc4015",
+    "fixed_controller_sha256": "b950a84bae78f6ce5d50792ff161fc29656bf3a46fd007b8ea7a87a7001c3d7f",
+    "new_regression": {
+      "before": {
+        "checks": 44,
+        "passed": 35,
+        "failed": 9,
+        "exit_code": 1
+      },
+      "after": {
+        "checks": 44,
+        "passed": 44,
+        "failed": 0
+      }
+    },
+    "existing_suites": [
+      {
+        "name": "Combat",
+        "passed": 103
+      },
+      {
+        "name": "CombatAdaptation",
+        "passed": 12
+      },
+      {
+        "name": "HeldItem",
+        "passed": 43
+      },
+      {
+        "name": "RightIndependence",
+        "passed": 32
+      },
+      {
+        "name": "ForceSprint",
+        "passed": 33
+      }
+    ],
+    "total_after_checks": 267,
+    "historical_open_loop_replay": {
+      "cases": 5,
+      "samples": 119,
+      "all_identical_trace_events_attack_ticks_and_rearm": true,
+      "cases_detail": [
+        {
+          "case": "duel-release1100-stationary",
+          "samples": 29,
+          "identical_decisions": true,
+          "before_attack_ticks": [
+            3410,
+            3422,
+            3434
+          ],
+          "after_attack_ticks": [
+            3410,
+            3422,
+            3434
+          ]
+        },
+        {
+          "case": "duel-release1100-continuous-aim",
+          "samples": 19,
+          "identical_decisions": true,
+          "before_attack_ticks": [
+            5509
+          ],
+          "after_attack_ticks": [
+            5509
+          ]
+        },
+        {
+          "case": "duel-moving-target",
+          "samples": 28,
+          "identical_decisions": true,
+          "before_attack_ticks": [
+            7886,
+            7918,
+            7930
+          ],
+          "after_attack_ticks": [
+            7886,
+            7918,
+            7930
+          ]
+        },
+        {
+          "case": "duel-falling-critical",
+          "samples": 5,
+          "identical_decisions": true,
+          "before_attack_ticks": [
+            10300
+          ],
+          "after_attack_ticks": [
+            10300
+          ]
+        },
+        {
+          "case": "damage-jump-response-valid",
+          "samples": 38,
+          "identical_decisions": true,
+          "before_attack_ticks": [
+            4536,
+            4548
+          ],
+          "after_attack_ticks": [
+            4536,
+            4548
+          ]
+        }
+      ]
+    },
+    "dependency_snapshots": [
+      {
+        "source": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/Sources/F3Model.swift",
+        "captured_sha256": "f5cc6af0555b261b92de12d9e375fae22570dc8508cdfafde10cf97a636c59c1",
+        "current_sha256": "f5cc6af0555b261b92de12d9e375fae22570dc8508cdfafde10cf97a636c59c1",
+        "same_as_current_at_report": true
+      },
+      {
+        "source": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/Sources/Sprint.swift",
+        "captured_sha256": "4c8cd296dfa43018e657b29ff6f489b3225d041da4a1c423f52b6fdd4a29846e",
+        "current_sha256": "4c8cd296dfa43018e657b29ff6f489b3225d041da4a1c423f52b6fdd4a29846e",
+        "same_as_current_at_report": true
+      },
+      {
+        "source": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/Sources/Anchor.swift",
+        "captured_sha256": "3cc8561132919ce9ad43c1d395ce875a88a344782b18c9b1ff51793cf2dca00b",
+        "current_sha256": "3cc8561132919ce9ad43c1d395ce875a88a344782b18c9b1ff51793cf2dca00b",
+        "same_as_current_at_report": true
+      }
+    ],
+    "dependency_coordination": "F3Model.swift/compat work was observed changing concurrently and was left untouched. Final baseline/current/replay all use the same immutable, project-local F3Model/Sprint/Anchor snapshots. Full dependency hashes are recorded in receipts; no consumed input changed within any final run.",
+    "harness": "Reuse the state()/rig()/check() prefix from Tests/CombatAdaptation/main.swift and its existing combat-fixture.json; current related suites and Tests/CombatReplay/main.swift run unchanged. Controller callbacks record counts/forward transitions only.",
+    "source_diff_whitespace_check": "git diff --check -- tools/mc-macro/Sources/Combat.swift passed",
+    "runner_python_ast": "passed",
+    "runner_sha256": "ad047aacfc675eac70422a871f41325586da7487265f0aa2c894cb451029c009"
+  },
+  "evidence_paths": {
+    "before": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/research/cross-version-20261117/combat-offline/before-results.json",
+    "after": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/research/cross-version-20261117/combat-offline/after-results.json",
+    "replay": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/research/cross-version-20261117/combat-offline/replay-results.json"
+  },
+  "reproduction": {
+    "cwd": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro",
+    "commands": [
+      "python3 research/cross-version-20261117/combat-validate.py --baseline",
+      "python3 research/cross-version-20261117/combat-validate.py",
+      "python3 research/cross-version-20261117/combat-validate.py --replay"
+    ],
+    "baseline_note": "The saved original baseline is reused without overwriting; its failing exit 1 is expected. Other two commands must exit 0. Requires existing local fixture, historical recordings and Swift/SDK setup; nothing is installed/downloaded if missing.",
+    "generated_products": "/Users/a15356015027/Desktop/dynasty/tools/mc-macro/research/cross-version-20261117/combat-offline",
+    "derived_caches_binaries": "Excluded by combat-offline/.gitignore; remain inside the authorized project subtree."
+  },
+  "limitations": [
+    "Offline observations and callback tests only: no UI/game launch, event posting, permission changes, installation or commits.",
+    "Historical replay is sparse/open-loop with a fixture diamond-sword inventory and empty-cell assumptions, not new hit/damage or movement-latency evidence.",
+    "Replay harness records controller trace decisions, not native forward key delivery; new synthetic regression checks forward callbacks directly.",
+    "Production CombatIntegration.swift remains unchanged and still gates sword operation to Java 26.1; the cross-version directory name is not a compatibility claim.",
+    "Concurrent owners may continue changing shared dependencies after their captured hashes. Results apply to the recorded snapshots, not an untested later combined application.",
+    "No attempt to loosen confirmation or cooldown thresholds or change a previously successful unrelated decision."
+  ]
+}
