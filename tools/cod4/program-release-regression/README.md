@@ -8,12 +8,16 @@ python3 -B tools/cod4/program-release-regression/run_yasha_footing.py
 python3 -B tools/cod4/program-release-regression/verify_sweep_guard_merge.py
 python3 -B tools/cod4/program-release-regression/verify_sweep_guard_compat.py
 python3 -B tools/cod4/program-release-regression/run_qi_removal_veto.py
+python3 -B tools/cod4/program-release-regression/run_mercury_old_arrow.py
+python3 -B tools/cod4/program-release-regression/run_army_native_loot.py
 ```
 
 - COD2-DUN-01 exercises the five timed Mercury Gate orders through the release block callback, core ticker, room storage and gate block states. `--case deadline_same_tick` selects just the deadline cases.
 - T36 checks skill 393 against the release dash branch and the cached Forge collision-flag instructions. The floor geometry, requested chunk readiness and collision results are fixture data.
 - The sweep and guard merge uses the shipped Modrinth JAR and six pinned private classes. It assembles the candidate in memory, checks class linkage and Forge discovery metadata, and tests conflicting or incomplete inputs. The companion compatibility check reads the saved merge receipt and checks class providers, wire registration and shared combat predicates.
 - COD4-8 checks an early removal veto, a modeled same-priority late veto, and cleanup on the next eligible callback through the shipped Qi classes and Forge SRG instructions.
+- The legacy Mercury fixture reads the room and door cells from a pinned QA save and executes the shipped deadline and reload paths. Its arrow cases start at the cached Forge block-hit callback.
+- The COD6 settlement fixture executes the shipped loot handler with the fixed Forge inventory and entity-admission paths. Both fixtures check the selected modpack and release-carrier classes before running. Use `--strict` to fail on reproduced defects.
 
 Each command writes JSON to standard output and checks the pinned release inputs. The Mercury and T36 runners support `--strict` to fail on a known defect as well. The checks run without a game JVM, save, launcher or marker.
 
