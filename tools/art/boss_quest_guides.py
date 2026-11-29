@@ -93,7 +93,7 @@ def add_guides(chapters):
         altar["description"].append(jump("查看可召唤 Boss · "+title,target))
     rows.append(altar)
     chapters.append({"file":"dynasty_boss_guides","id":"4000000000000400",
-        "title":"Boss 图鉴 · 地点与攻略","goal":"任务内点击蓝色下划线文字即可跳转；攻略不设前置、不影响主线。",
+        "title":"Boss 图鉴 · 地点与攻略","goal":"点蓝色下划线，直接查看首领地点与打法。",
         "group":2,"main":False,"order":len(chapters),"quests":rows})
 
 

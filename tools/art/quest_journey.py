@@ -226,7 +226,7 @@ def arrange(chapter,sections):
         if section['file']=='dynasty_c10':title='饰品 · 头部'
         section_goal=section['goal'].replace('沿连线查看下一步材料和成品。','')
         header=node('section:'+section['file'],title,'guide:section',kind='checkmark',
-                    description=[section_goal,'沿连线完成前置。'])
+                    description=[section_goal])
         header['icon']=section['icon'];header['section']=section['file'];header['section_header']=True
         header['x']=center;header['y']=row_top-1.8;header['size']=1.25
         header['subtitle']='分区 · 点击查看';allq.append(header)

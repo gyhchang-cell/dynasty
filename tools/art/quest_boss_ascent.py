@@ -16,20 +16,27 @@ def add_boss_ascent(chapters, recipes, name):
     add(2,'宫阙暗影 · 宦官首脑','kill','dynasty:eunuch_mastermind',4,0,(1,),how='在天朝寻找宦官首脑，先清援兵并躲开毒雾。',icon='dynasty:talisman_pouch',major=True)
     add(3,'龙庭之巅 · 龙帝','kill','dynasty:dragon_emperor',6,0,(2,),how='天朝高阶挑战。准备抗火、恢复和高阶防具，观察龙焰与护盾阶段。保留龙族材料用于四象贡品。',icon='dynasty:dragon_crystal',major=True)
     branches=[
-        (10,'青龙','dragon_palace','dragon_king','dragon_scale','qinglong_scale','ritual_qinglong',-6,'东海龙宫；准备水下呼吸与回程门，击败龙王后保留龙鳞、龙晶。'),
-        (20,'白虎','jiuxiao','nine_heaven_general','dragon_crystal','baihu_fang','ritual_baihu',-2,'九霄天界；准备缓降与搭路方块，避开落雷，收集龙晶并制作精钢。'),
-        (30,'朱雀','celestial_dynasty','phoenix','phoenix_feather','zhuque_feather','ritual_zhuque',2,'凤凰支线；先在现有凤凰出没区域寻找，准备抗火。收集凤凰羽和朱砂，不把朱砂误当矿石。'),
-        (40,'玄武','underworld','undead_first_emperor','emperor_bone','xuanwu_shell','ritual_xuanwu',6,'地府幽冥；先设置安全回程据点，挑战不死始皇，保留帝骨；玄武壳另需龙鳞、精钢与图纸。')]
-    # Four visible horizontal branches converge, rather than another row of indistinguishable bosses.
-    for base,theme,dimension,boss,material,offering,adv,y,how in branches:
-        add(base,theme+' · 远行准备','dimension','dynasty:'+dimension,8,y,(3,),how=how,icon='dynasty:'+offering)
+        (10,'青龙','dragon_palace','dragon_king','dragon_scale','qinglong_scale','ritual_qinglong',-6,
+         '带好水下呼吸药水和回程门，再进入东海龙宫。','水下迎战东海龙王，躲开潮汐位移；留意氧气。',
+         '东海龙王掉落龙鳞。先放进背包登记一片，做青龙鳞要留两片。'),
+        (20,'白虎','jiuxiao','nine_heaven_general','dragon_crystal','baihu_fang','ritual_baihu',-2,
+         '带缓降药水、搭路方块和回程门，进入九霄天界。','在九霄仙岛寻找天将。先离开平台边缘，再躲落雷。',
+         '拾取天将掉落的龙晶，也可自行采矿。背包有一枚即可登记，做白虎牙需要两枚。'),
+        (30,'朱雀','celestial_dynasty','phoenix','phoenix_feather','zhuque_feather','ritual_zhuque',2,
+         '进入天朝后，用自然指南针找「碧海云海」，带好抗火补给。','在碧海云海寻找凤凰。若先去九霄天界，也可在「云海」寻找。',
+         '凤凰有机会掉落一至三根凤凰羽。先登记一根，留下两根做朱雀羽。'),
+        (40,'玄武','underworld','undead_first_emperor','emperor_bone','xuanwu_shell','ritual_xuanwu',6,
+         '进入地府幽冥，安置回程门，再出发找亡故始皇。','遇到亡故始皇先清兵俑，再破盾输出。留好帝骸骨。',
+         '把帝骸骨放进背包登记。做玄武壳另备龙鳞、精钢和兵器图纸，帝骸骨留作他用。')]
+    for base,theme,dimension,boss,material,offering,adv,y,travel,hunt,gather in branches:
+        add(base,theme+' · 远行准备','dimension','dynasty:'+dimension,8,y,(3,),how=travel,icon='dynasty:'+offering)
         add(base+1,theme+' · '+{'dragon_king':'龙王','nine_heaven_general':'九霄天将','phoenix':'凤凰支线','undead_first_emperor':'不死始皇'}[boss],
-            'kill','dynasty:'+boss,10,y,(base,),how=how,icon='dynasty:'+offering,major=boss!='phoenix')
-        add(base+2,theme+' · 神话材料','item','dynasty:'+material,12,y,(base+1,),how=how+' 材料节点仅检测持有，做成贡品前先完成检测。')
-        add(base+3,theme+' · 备齐贡品','item','dynasty:'+offering,14,y,(base+2,),how='按 JEI 制作'+name('dynasty:'+offering)+'，保留它前往龙口祭坛。检测持有，不收走贡品。')
-        add(base+4,theme+' · 真实归位','advancement','dynasty:'+adv,16,y,(base+3,),how='在龙口祭坛完成献祭。FTB 队伍可共享任务进度。',icon='dynasty:'+offering)
-    add(50,'四象汇聚 · 天命玉','item','dynasty:tianming_jade',19,0,(14,24,34,44),how='四条分支完成后，备好天命玉、装备和补给。中央金球完成汇聚后才能献上最终贡品。',major=False)
-    add(51,'天门开启 · 中央献祭','advancement','dynasty:ritual_final_offering',21,0,(50,),how='右键中央供台献上天命玉，完成最终献祭。动画期间仍可自由移动，不要离开仪式范围。',icon='dynasty:tianming_jade')
+            'kill','dynasty:'+boss,10,y,(base,),how=hunt,icon='dynasty:'+offering,major=boss!='phoenix')
+        add(base+2,theme+' · 神话材料','item','dynasty:'+material,12,y,(base+1,),how=gather)
+        add(base+3,theme+' · 备齐贡品','item','dynasty:'+offering,14,y,(base+2,),how='按下方配方做好'+name('dynasty:'+offering)+'，带到龙口祭坛。')
+        add(base+4,theme+' · 真实归位','advancement','dynasty:'+adv,16,y,(base+3,),how='FTB 队伍可共享任务进度。',icon='dynasty:'+offering)
+    add(50,'四象汇聚 · 天命玉','item','dynasty:tianming_jade',19,0,(14,24,34,44),how='等金球汇聚时补好食物与装备。',major=False)
+    add(51,'天门开启 · 中央献祭','advancement','dynasty:ritual_final_offering',21,0,(50,),how='转场前可以自由移动。',icon='dynasty:tianming_jade')
     add(52,'镇渊战场','dimension','dynasty:zhenyuan_arena',23,0,(51,),how='仪式结束后自动传送进入密闭战场。登场期间可正常移动、跳跃和使用物品。',icon='dynasty:zhenyuan_node')
     add(53,'终章 · 镇渊帝君','kill','dynasty:zhenyuan_sovereign',25,0,(52,),how='击败镇渊帝君。按现有胜利流程返回龙口，奖励在归来后生成的箱子中；此任务不会重复发放 Boss 掉落。',icon='dynasty:tianming_jade',major=True)
     add(60,'异兽支线 · 年兽','kill','dynasty:nian_beast',2,4,(0,),how='春节可用节令灯引来年兽。节期外可先推进四象与终章。',icon='dynasty:dragon_scale')
