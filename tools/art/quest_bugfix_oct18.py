@@ -1,4 +1,5 @@
 """Remove duplicated school inventory milestones and repeated boilerplate."""
+from quest_journey_help import MATERIAL_SOURCES
 import json
 from pathlib import Path
 REMOVED=set(json.loads(Path(__file__).with_name('quest_removed_oct18.json').read_text()))
@@ -20,6 +21,6 @@ def apply(chapters):
     lines.insert(1,'在锻造台按配方升级；保留原武器等级、历练与附魔。按 R 查看配方。')
    if q['target']=='dynasty:cinnabar':
     lines=[s for s in lines if not any(t in s for t in ['朱砂没有矿','没有朱砂矿','指南针无法','无法直接用指南针'])]
-    lines.insert(1,'没有朱砂矿。用探险者指南针搜索神庙、法阵遗迹、山麓采矿庄园或天工山城，开宝箱有概率取得朱砂。新加入定位的建筑需前往尚未探索的区域搜索。')
+    lines.insert(1,MATERIAL_SOURCES['cinnabar'])
    q['description']=list(dict.fromkeys(lines))
    if '持有一份即可' in q.get('subtitle',''):q['subtitle']='备料'

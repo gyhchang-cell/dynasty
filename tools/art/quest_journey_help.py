@@ -54,9 +54,11 @@ VANILLA_SOURCES = {
  'golden_apple':'八块金锭围住一个苹果，合成金苹果。',
 }
 MATERIAL_SOURCES = {
+ 'silk':'蜘蛛掉线。9根线分三次合成3份生丝，再合成1匹丝绸。',
+ 'gold_coin':'宫殿遗迹宝箱可出金币。工作台每9枚铜钱换1枚银币，每9枚银币换1枚金币。',
  'jade':'用铁镐开采主世界地下玉矿，取得玉。',
  'dragon_crystal':'用铁镐在主世界Y=-60至-5开采龙晶矿，取得龙晶。',
- 'cinnabar':'没有朱砂矿。用探险者指南针搜索神庙、法阵遗迹、山麓采矿庄园或天工山城，开宝箱有概率取得朱砂。新加入定位的建筑需前往尚未探索的区域搜索。',
+ 'cinnabar':'没有朱砂矿。用结构罗盘到主世界新区域找神庙、法阵遗迹、山麓采矿庄园或天工山城，朱砂有概率出现在宝箱里。',
  'bronze_ingot':'铜锭×3＋铁锭×1，无序合成青铜锭×4。',
  'refined_steel':'铁锭×3＋朱砂×1，无序合成精钢×2；也可用蟹甲×1配铁锭×1取得精钢×1。',
  'emperor_bone':'亲自讨伐不死始皇或龙帝取得帝骸骨，普通骷髅不掉。',
@@ -223,15 +225,15 @@ def simplify(q):
         slot=clean(q['title']).split(' · ')[0]
         refs=[s for s in q['description'] if s.startswith('{"')]
         q['description']=[f'打开物品栏的Curios面板，把饰品拖进{slot}槽或万能槽。',
-            '佩戴才生效；先看悬浮说明的代价、昼夜、水下或残血条件。',
-            '收藏节点只检测持有。这一页读完可勾选，无须收齐本区。',*refs,
+            '佩戴后按悬浮说明的条件生效。',
+            '读完可勾选。收藏只需持有。',*refs,
             f'{{image:{ASSET}curios.png width:220 height:110 align:center fit:true}}']
     if re.fullmatch(r'dynasty:refine_[a-z]+_\d+',target):
         stage=target.rsplit('_',1)[1]
         important=[s for s in q['description'] if s.startswith('本段 ') or '额外伤害：' in s]
         q['description']=[f'&e持有或佩戴本流派淬炼达到+{stage}的饰品。',
-            '铁砧左槽放一件饰品，右槽放当前材料；逐级取出结果。',
-            *important,'经验按每次操作扣等级；材料不足时先做较低阶段。']
+            '铁砧左放饰品，右放材料，逐级取出。',
+            *important,'每次淬炼扣经验等级，可分阶段完成。']
     if target in NAMES:
         for field in ('title','display_title'):
             q[field]=q.get(field,q['title']).replace(target,NAMES[target])
@@ -393,7 +395,7 @@ def simplify(q):
         details=[s for s in q['description'] if not s.startswith(('&e取得','同时准备：'))]
         labels=[display_name(item)+'×'+str(count) for item,count in amounts]
         q['description']=['&e同时备齐：']+['、'.join(labels[i:i+3])+'。' for i in range(0,len(labels),3)]+[
-            '全部放在背包等待检测；不收走物品。',*details]
+            '同时放入背包即可完成，材料留着备用。',*details]
         q['journey_item_requirements']=amounts
         if q['title'].startswith('进化备料 '):
             title='进化备料 · '+'与'.join(display_name(item) for item,_ in amounts)
@@ -431,6 +433,14 @@ def add_operation_steps(chapters):
     from quest_journey import node,ASSET
     from boss_quest_guides import jump
     byfile={c['file']:c for c in chapters}
+    for chapter in chapters:
+        for quest in chapter['quests']:
+            if quest['kind'] != 'kill':
+                continue
+            if quest['target'] == 'dynasty:nian_beast':
+                quest['description'].append(jump('节令灯 · 配方与使用', '1000000000070031'))
+            elif quest['target'] == 'dynasty:qilin':
+                quest['description'].append(jump('友善路线 · 祥瑞麒麟', '100000000000016f'))
     equipment = {q['cod4_item']: q for chapter in chapters for q in chapter['quests'] if q.get('cod4_item')}
     sword_upgrades = {
         q['target']: q for chapter in chapters for q in chapter['quests'] if q.get('evolution_recipe')

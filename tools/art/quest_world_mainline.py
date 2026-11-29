@@ -83,5 +83,5 @@ def add_world_mainline(chapters):
     for i in (0,1,2,3,11,21,41):
         q=byid[code(1,0x90000+i)]
         q['subtitle']='保留旧记录 · 不要求为终章再战'
-        q['description'].insert(0,'此节点保留旧进度与奖励；当前主线已验证相关讨伐，不必再次完成本节点来解锁贡品路线。')
+        q['description'].insert(0,'旧记录与奖励保留，贡品路线无需再战。')
     dragon['description'].append(jump('→ 第 09 章 · 从青龙贡品路线开始',code(1,0x9000A)))

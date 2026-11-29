@@ -621,6 +621,23 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertIn('Y=-60至-5',source_hint('dynasty:dragon_crystal'))
         self.assertIn('纸',source_hint('dynasty:blueprint'))
 
+    def test_preparation_cost_is_separate_from_the_inventory_detector(self):
+        from quest_journey_help import item_requirements
+        recipes = story.recipe_index()
+        checks = 0
+        for q in self.after.values():
+            if not q.get('for_quest') or '需备' not in q['description'][0]:
+                continue
+            product = self.after[q['for_quest']]['target']
+            costs = {r['ingredients'].get(q['target'], 0) for r in recipes[product]}
+            self.assertEqual(len(costs), 1, q['id'])
+            cost = costs.pop()
+            self.assertGreater(cost, 1)
+            self.assertIn(f'需备{cost}份。', q['description'][0])
+            self.assertEqual(item_requirements(q['tasks']), [(q['target'], 1)])
+            checks += 1
+        self.assertGreater(checks, 0)
+
     def test_distant_arrows_preserve_gates_and_have_clickable_prerequisites(self):
         hidden=[q for q in self.after.values() if q.get('journey_distant_dependencies')]
         self.assertGreater(len(hidden),10)

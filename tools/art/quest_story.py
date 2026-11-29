@@ -3,6 +3,7 @@
 Invoked only by gen_ftbquests.build(). Recipes are guidance, NOT implicit AND gates.
 All chapters are constructed and validated before any generated file is replaced.
 """
+from quest_journey_help import MATERIAL_SOURCES
 import copy
 import json
 import math
@@ -127,9 +128,9 @@ def loot_index():
 
 # Text below is hand-authored from local behavior, recipes, loot and biome modifiers.
 HINTS = {
- "mu_mao":"两根木棍加一块任意木板合成。夜里先避开王朝精英怪。",
+ "mu_mao":"夜里先避开王朝精英怪。",
  "jade":"铁镐开采主世界地下玉矿；先留一部分玉做饰品，再把多余的九块玉压成玉石块。",
- "cinnabar":"没有朱砂矿。主世界用探险者指南针搜索“山麓采矿庄园”或“天工山城”，开宝箱有概率取得；神庙与法阵遗迹无法直接用指南针搜索。",
+ "cinnabar":MATERIAL_SOURCES["cinnabar"],
  "bamboo_slip":"去丛林找竹子，线可由蜘蛛掉落。竹简用于兵器图纸，不是一次性的任务交付品。",
  "blueprint":"青铜期装备的关键材料。提前备好纸、徽墨和竹简；先做一张，再按选定装备路线补数量。",
  "bronze_ingot":"新增基础冶材配方：铜锭×3 + 铁锭×1 → 青铜锭×4；不需要找不存在的锡矿。",
@@ -177,6 +178,22 @@ BOSS = {
  "nine_heaven_general":"在九霄天界寻找自然生成的天将。落雷前先移动，清理援兵后再输出，不要被击落云台。",
  "dragon_king":"在东海龙宫寻找龙王。先保障水下呼吸，再处理潮汐位移与援兵；不要为了追伤害耗尽氧气。",
  "dragon_emperor":"在天朝·龙庭寻找龙帝。先准备当前能做的高阶防具和饰品，避开龙焰与地面预警；护盾阶段先打破防，再利用输出窗口。",
+}
+
+# Routes for the older kill counters. Each biome is in the named dimension's
+# generator and lists the target in its spawn table. Nian uses a festival event.
+HUNT_ROUTES = {
+    "assassin": "主世界可遇到普通刺客。天工山城的墨家绝影刺客另算。",
+    "archer": "在主世界寻找野外弓兵。募兵台购买的部队用于军阵。",
+    "rebel_soldier": "进入地府，用自然指南针找幽冥荒原或忘川河畔，寻找叛军。",
+    "soul_soldier": "进入地府，用自然指南针找忘川河畔，寻找冥卒。",
+    "terracotta_warrior": "进入天朝·龙庭，用自然指南针找天朝平原，寻找兵马俑战士。",
+    "nine_tailed_fox": "进入天朝·龙庭，用自然指南针找玉林，寻找九尾狐。",
+    "phoenix": "进入天朝·龙庭，用自然指南针找碧海云海，寻找凤凰。",
+    "merfolk": "进入东海龙宫，用自然指南针找深渊或龙宫正殿，寻找鲛人。",
+    "thunder_envoy": "进入九霄天界，用自然指南针找云海或九霄仙岛，寻找雷使。",
+    "qilin": "天朝平原可遇到麒麟。想完成「祥瑞麒麟」时，手持蟠桃右键喂食即可。",
+    "nian_beast": "服务器日期 2月1日至20日是春节。节日触发时年兽可在玩家身旁出现，手持节令灯右键也能开启当日节日。",
 }
 
 
@@ -382,7 +399,7 @@ def build_source_book():
                     desc.append("御风、隐身、金刚、摄魂是可选消耗品：在 JEI 查看符纸用途可找到配方，不需要额外解锁。")
             elif q["kind"]=="kill":
                 desc.extend([f"亲自击败{name(q['target'])} ×{q['count']}；只观察战斗不会计数。",
-                             BOSS.get(short,"探索对应世界的自然生成区域。已完成首杀后，重复讨伐仅是可选挑战，不是推进章节的要求。")])
+                             BOSS.get(short) or HUNT_ROUTES.get(short,"可选讨伐，按本页数量亲自击败目标。")])
             elif q["kind"]=="advancement":
                 desc.append(ADV.get(short,"这是旧版成就补充记录。以游戏进度界面中的实际条件为准；该补充节点不阻塞主线。"))
             if q["kind"]=="item":

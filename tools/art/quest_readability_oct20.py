@@ -27,7 +27,8 @@ REPLACE={
 def plain(s):return re.sub(r'[&§][0-9a-fk-or]','',s,flags=re.I)
 def shorten(s):
     for a,b in REPLACE.items():s=s.replace(a,b)
-    return s.strip().replace('，。','。').replace('；。','。').replace('。。','。')
+    s=s.strip().replace('，。','。').replace('；。','。').replace('。。','。')
+    return s[:-1]+'。' if s.endswith(('，','；')) else s
 def paint(s,first=False):
     s=plain(s)
     if first and (m:=re.match(r'获得(.+?×\d+)(.*)',s)):
@@ -44,7 +45,7 @@ def paint(s,first=False):
     mark(r'(?<=搜索[“「])[^”」]+','e')
     mark(r'右键|潜行右键|左键|佩戴|击败|合成|采集|进入|获得|放置|召唤|答题|部署|开战','6')
     mark(r'不能|无法|不继承|不生效|会复位|危险|战损|消耗|先收阵','c')
-    mark(r'(?<![\w])[XYZY]=-?\d+(?:\s*至\s*-?\d+)?|\d+(?:～|~|至)\d+\s*格|\d+秒|\d+分钟','b')
+    mark(r'(?<![\w])[XYZ]=-?\d+(?:\s*至\s*-?\d+)?|\d+(?:～|~|至)\d+\s*格|\d+(?:\.\d+)?(?:秒|分钟)','b')
     mark(r'^(?:宝箱|掉落|合成|锻造台|佩戴|命中|提示|材料|目标|位置|操作|代价|返回|前往|完成条件)(?=：)','e')
     for key,value in tokens.items():s=s.replace(key,value)
     if first and '&' not in s:s='&e'+s+'&r'

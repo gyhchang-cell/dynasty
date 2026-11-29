@@ -179,11 +179,17 @@ def preparations(source):
         if used>=(3 if source['main'] else 8) and not deployed:continue
         if not deployed:used+=1
         deps=list(q['deps']);previous=None
-        for index,(target,count) in enumerate(candidates[:2]):
+        for index,(target,_) in enumerate(candidates[:2]):
+            material, product = name(target), name(q['target'])
+            headline = f'取得{material}×1，用于{product}。'
+            # One item unlocks this page. Quote a crafting cost only when every
+            # indexed recipe for the product agrees on this exact ingredient.
+            costs = {recipe['ingredients'].get(target, 0) for recipe in recipes[q['target']]}
+            if len(costs) == 1 and min(costs) > 1:
+                headline = f'取得{material}×1即可登记；做{product}需备{min(costs)}份。'
             p=node('prep:'+q['id']+':'+str(index),'备料 · '+name(target),target,
                    deps=[previous] if previous else deps,
-                   description=[f'取得{name(target)}×1，留作{name(q["target"])}的材料。',
-                                '此步只记一次备料，成品配方所需数量见制作节点。'])
+                   description=[headline])
             if deployed:assert p['id']==deployed[index]['id'],'Deployed preparation order changed'
             p['section']=source['file'];p['for_quest']=q['id'];added.append(p);previous=p['id']
         if q['role']!='main' and previous:
@@ -220,7 +226,7 @@ def arrange(chapter,sections):
         if section['file']=='dynasty_c10':title='饰品 · 头部'
         section_goal=section['goal'].replace('沿连线查看下一步材料和成品。','')
         header=node('section:'+section['file'],title,'guide:section',kind='checkmark',
-                    description=[section_goal,'本区从上到下阅读，带连线的节点按连线完成。'])
+                    description=[section_goal,'沿连线完成前置。'])
         header['icon']=section['icon'];header['section']=section['file'];header['section_header']=True
         header['x']=center;header['y']=row_top-1.8;header['size']=1.25
         header['subtitle']='分区 · 点击查看';allq.append(header)
