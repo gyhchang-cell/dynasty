@@ -128,6 +128,15 @@ COD4_CONSUMABLES = {
  'marching_wine','soul_incense','guide_incense',
 }
 
+CAMPAIGN_DROPS = {
+    'dynasty:rebel_head': '野外击败叛将，拾取叛将首级×1。',
+    'dynasty:eunuch_token': '在天朝·龙庭击败宦官首脑，拾取内廷令牌×1。',
+    'dynasty:emperor_bone': '击败亡故始皇可得帝骸骨×1。龙帝也有七成几率掉一份，帝陵宝箱可另寻。',
+    'dynasty:sky_token': None,  # The existing sky-island guide supplies the wild route.
+    'dynasty:sea_token': '进入东海龙宫，击败东海龙王，拾取龙宫玉印×1。',
+    'dynasty:dragon_emperor_seal': '在天朝·龙庭击败龙帝，拾取龙帝玉玺×1。',
+}
+
 def cod4_help(q):
     """Keep actual item/craft detection distinct from optional practice/use."""
     item=q.get('cod4_item')
@@ -221,6 +230,13 @@ def simplify(q):
         first=next(i for i,s in enumerate(lines) if s in sources)
         q['description']=[s for s in lines if s not in sources]
         if hint:q['description'].insert(first,'；'.join(hint)+'（概率取得）。')
+    if q.get('role') == 'main' and target in CAMPAIGN_DROPS:
+        details = [line for line in q['description'] if not line.startswith(('宝箱：', '掉落：'))]
+        wild_route = CAMPAIGN_DROPS[target]
+        if wild_route:
+            details.insert(1, wild_route)
+        details.insert(2 if wild_route else 1, '打军阵时，胜利结算才发战利品。开战前给背包留一格。')
+        q['description'] = details
     if target.startswith('guide:slot_'):
         slot=clean(q['title']).split(' · ')[0]
         refs=[s for s in q['description'] if s.startswith('{"')]
