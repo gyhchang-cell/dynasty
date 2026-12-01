@@ -137,6 +137,15 @@ CAMPAIGN_DROPS = {
     'dynasty:dragon_emperor_seal': '在天朝·龙庭击败龙帝，拾取龙帝玉玺×1。',
 }
 
+# Quest IDs are retained save identities. Each link follows a nine-to-one
+# workbench recipe from the preceding denomination.
+COIN_UPGRADES = {
+    '100000000000013a': ('铜钱', '1000000000000012'),
+    '1000000000000014': ('银币', '100000000000013a'),
+    '1000000000000013': ('金币', '1000000000000014'),
+    '1000000000000196': ('玉币', '1000000000000013'),
+}
+
 def cod4_help(q):
     """Keep actual item/craft detection distinct from optional practice/use."""
     item=q.get('cod4_item')
@@ -380,6 +389,7 @@ def simplify(q):
         q['icon']='{ id: "'+('dynasty:immortal_peach' if target.endswith('beast_friend') else 'dynasty:copper_coin')+'" }'
     if q['id'] == '1000000000010000':
         q['description'].append('第一晚可先用两根木棍和一块任意木板做木矛防身；做到木矛页时带在身上即可登记。')
+        q['description'].append('组队讨伐时，任务解锁后由队员击败指定目标，全队累计击杀数。')
     if q['id'] == '1000000000000079':
         q['description'].append('留好布甲。若从线开始做，布甲和升级用的丝绸合计九匹，共需81根线。')
     if q['id'] == '1000000000000045':
@@ -388,9 +398,14 @@ def simplify(q):
         q['description'].append('手持右键查王朝图鉴。要看任务进度，用书和石头各一份无序合成 FTB 任务书。')
     if target=='dynasty:army_led':
         q['description']=[s for s in q['description'] if not s.startswith('上：官道驿站；')]
-    if q['id']=='100000000000013a':
-        q['description'].append('手里只有铜钱时，在工作台九格各放一枚铜钱，取出一枚银币。')
-        q['description'].append(jump('铜钱从哪里来','1000000000000012'))
+    if q['id'] in COIN_UPGRADES:
+        lower, source_page = COIN_UPGRADES[q['id']]
+        coin = display_name(target)
+        q['description'] = [line for line in q['description'] if '→' not in line]
+        q['description'].append(f'工作台九格各放一枚{lower}，换一枚{coin}。需要找零时，一枚{coin}可拆回九枚{lower}。')
+        q['description'].append(jump(lower+'从哪里来',source_page))
+    if q['id'] == '1000000000000012':
+        q['description'].append('手头有古币锈块时，四块也可合成一枚铜钱。')
     if q['id']=='1000000000000146':
         q['description'].extend([
             '把兑换好的银币放进背包或快捷栏再购买。钱会在购买时扣除，新兵先进入兵册待命。',

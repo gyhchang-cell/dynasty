@@ -398,8 +398,9 @@ def build_source_book():
                 if short == "fire_talisman":
                     desc.append("御风、隐身、金刚、摄魂是可选消耗品：在 JEI 查看符纸用途可找到配方，不需要额外解锁。")
             elif q["kind"]=="kill":
-                desc.extend([f"亲自击败{name(q['target'])} ×{q['count']}；只观察战斗不会计数。",
-                             BOSS.get(short) or HUNT_ROUTES.get(short,"可选讨伐，按本页数量亲自击败目标。")])
+                route = BOSS.get(short) or HUNT_ROUTES.get(short)
+                if route:
+                    desc.append(route)
             elif q["kind"]=="advancement":
                 desc.append(ADV.get(short,"这是旧版成就补充记录。以游戏进度界面中的实际条件为准；该补充节点不阻塞主线。"))
             if q["kind"]=="item":

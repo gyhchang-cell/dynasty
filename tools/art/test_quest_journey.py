@@ -200,6 +200,7 @@ class QuestJourneyTest(unittest.TestCase):
         for q in self.after.values():
             detector=re.search(r'type:\s*"kill"[^}]*entity:\s*"([^"]+)"[^}]*value:\s*(\d+)L',q['tasks'])
             if detector and q['target'] not in {'dynasty:royal_guard','dynasty:imperial_soldier','dynasty:jade_guard'}:
+                self.assertFalse(any('只观察战斗' in line for line in q['description']),q['id'])
                 goals=[s for s in q['description'] if re.fullmatch(r'击败[^。]*×\d+。',s)]
                 self.assertEqual(1,len(goals),q['id'])
                 self.assertIn('×'+detector[2]+'。',goals[0])
