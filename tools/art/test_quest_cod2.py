@@ -1,5 +1,6 @@
 """Chensha elite branches must use real, ownership-scoped kill detectors."""
 import json
+import re
 import unittest
 import zipfile
 from pathlib import Path
@@ -68,7 +69,12 @@ class ChenshaQuestTest(unittest.TestCase):
         for page in pages:
             text = ' '.join(page['description'])
             self.assertIn(quest_story.LANG['entity.dynasty.' + mob], text)
-            self.assertIn(quest_story.LANG['structure.dynasty.imperial_tomb'], text)
+            self.assertNotIn('结构罗盘', text)
+            paper = next(q for q in self.quests.values() if q.get('for_quest') == page['for_quest'] and q['target'] == 'minecraft:paper')
+            self.assertEqual(page['deps'], paper['deps'])
+            self.assertNotIn(page['id'], self.quests[page['for_quest']]['deps'])
+            self.assertIn('四张符纸', text)
+            self.assertIn('朱砂', text)
             self.assertNotIn('界碑', text)
 
     def test_workshop_links_match_packaged_materials_and_compatible_bolts(self):
@@ -102,6 +108,23 @@ class ChenshaQuestTest(unittest.TestCase):
                 name = quest_story.LANG[json.loads(result['nbt']['display']['Name'])['translate']]
                 page = next(q for q in self.quests.values() if q.get('cod4_item') == material)
                 self.assertTrue(any('→' in line and name in line for line in page['description']))
+
+    def test_supply_alternatives_keep_their_own_inputs_and_yield(self):
+        from quest_journey_help import display_name
+        pages = {q['cod4_item']: q for q in self.quests.values() if q.get('cod4_item')}
+        with zipfile.ZipFile(ROOT / 'modpack/mods/dynasty-1.4.0.jar') as jar:
+            for supply, alternate, material in [('army_ration', 'kappa_ration', 'kappa_scale'),
+                                               ('antidote_pill', 'locust_antidote', 'locust_dust')]:
+                lines = [re.sub(r'&[0-9a-fklmnor]', '', s) for s in pages[supply]['description'] if '→' in s]
+                self.assertEqual(2, len(lines))
+                for key, line in zip((supply, alternate), lines):
+                    recipe = json.loads(jar.read(f'data/dynasty/recipes/cod4/{key}.json'))
+                    ingredients, result = line.split(' → ')
+                    names = [display_name(entry['item']) + '×1' for entry in recipe['ingredients']]
+                    self.assertCountEqual(names, ingredients.removeprefix('或：').split('＋'))
+                    self.assertEqual(display_name(recipe['result']['item']) + '×' + str(recipe['result']['count']) + '。', result)
+                for src, dest in [(supply, material), (material, supply)]:
+                    self.assertIn(pages[dest]['id'], [json.loads(s)['clickEvent']['value'] for s in pages[src]['description'] if s.startswith('{"')])
 
     def test_exported_book_and_c9_chapter_match_the_generator(self):
         actual=json.loads((ROOT/'docs/quests-remaster/book.json').read_text())

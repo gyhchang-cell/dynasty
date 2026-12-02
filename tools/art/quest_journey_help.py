@@ -67,7 +67,7 @@ MATERIAL_SOURCES = {
  'sky_token':'进入九霄天界，用自然指南针搜索“九霄仙岛”，探索并击败九霄天将，每次必掉天将令×1；首次不需要令牌召唤。',
  'sea_token':'讨伐东海龙王取得此信物。',
  'dragon_emperor_seal':'讨伐龙帝取得龙帝印，先留一枚作复战信物。',
- 'ancient_stele_rubbing':'在主世界用结构罗盘搜索「帝陵」，进入地宫。击败巨力赑屃傀儡有机会取得一张上古石刻拓片。先放入背包登记，再与一张纸无序合成四张符纸。',
+ 'ancient_stele_rubbing':'巨力赑屃傀儡有机会掉落上古石刻拓片。手头已有拓片时，与一张纸无序合成四张符纸。平常用一张纸和一份朱砂就能合成一张符纸。',
  'marble_block':'在主世界平原、草甸或热带草原找书院，带石镐采白色地面或石栏；直接掉汉白玉，无须精准采集。',
  'crimson_pillar':'书院围墙和廊下的红色立柱可采成朱红柱；用镐较快，无须精准采集。',
  'xuanniao_shenyu':'主世界白天，离出生点至少512格且累计击败100只敌对怪后，有机会遇到玄鸟止戈。进入天象64格内参与，天象开始约20秒后结算；15%取得神羽，非必出。',
@@ -146,6 +146,32 @@ COIN_UPGRADES = {
     '1000000000000196': ('玉币', '1000000000000013'),
 }
 
+# These inventory objectives accept their finished item from either recipe.
+# Their deployed material tutorials remain available alongside the objective.
+OPTIONAL_MATERIAL_ROUTES = {
+    '10000000000000ca': ('fox_tail_charm', 'cod4/fox_charm'),
+    '1000000000070064': ('sea_pearl', 'cod4/kappa_pearl'),
+    '1000000000030009': ('bronze_ingot_alloy', 'recover_bixi_bronze_shell'),
+    '1000000000030262': ('refined_steel', 'cod4/crab_steel'),
+    '1000000000030206': ('minecraft:arrow', 'recover_yecha_charred_feather'),
+}
+
+
+def material_route_lines(q):
+    from quest_story import recipe_index
+    recipes = {r['id']: r for r in recipe_index()[q['target']]}
+    lines = []
+    for recipe_id in OPTIONAL_MATERIAL_ROUTES[q['id']]:
+        if recipe_id == 'minecraft:arrow':
+            line = '从上到下竖排燧石、木棍、羽毛，各一份做四支箭；做两次即可备齐八支。'
+        else:
+            recipe = recipes[recipe_id]
+            ingredients = '＋'.join(display_name(k) + '×' + str(n) for k, n in recipe['ingredients'].items())
+            line = f"{ingredients} → {display_name(q['target'])}×{recipe['output']}。"
+        lines.append(('或：' if lines else '') + line)
+    return lines
+
+
 def cod4_help(q):
     """Keep actual item/craft detection distinct from optional practice/use."""
     item=q.get('cod4_item')
@@ -175,9 +201,11 @@ def cod4_help(q):
         return
     recipes=[s.replace(' + ','＋') for s in q['description'] if '→' in s and '×' in s]
     crafted=item in COD4_CONSUMABLES
+    if len(recipes) > 1 and crafted:
+        recipes = [recipes[0], *('或：' + line for line in recipes[1:])]
     q['description']=[f'&e亲手合成{label}×1；拾取或购买不计。' if crafted else f'&e取得{label}×1，背包持有即可。',
         *(['合成就记录，无须试用；按住右键直到用完会消耗一份并生效。'] if crafted else []),
-        *COD4_OPERATIONS[item],*recipes[:1],*references]
+        *COD4_OPERATIONS[item],*recipes,*references]
 
 def display_name(target):
     from quest_story import name
@@ -424,6 +452,11 @@ def simplify(q):
         q['description'].append('四座供台点亮约4.5秒后，中央才可献祭。需另备一枚天命玉；当前整合包尚未确认其生存来源。手上没有玉时可先做其他讨伐。')
     if target=='dynasty:ritual_final_offering':
         q['description'].append('主手持一枚天命玉右键中央底座，由这位玩家开启终战。献祭后留在中央64格内，保持存活并让祭坛区块加载；约12秒后开始转场。')
+    if target == 'dynasty:talisman_paper' and not q.get('for_quest'):
+        q['description'] = [s for s in q['description'] if '→' not in s]
+        q['description'].append(source_hint(target))
+    if q['id'] in OPTIONAL_MATERIAL_ROUTES:
+        q['description'] = [s for s in q['description'] if '→' not in s] + material_route_lines(q)
     cod4_help(q)
     amounts=item_requirements(q['tasks'])
     if len(amounts)>1:
@@ -515,6 +548,9 @@ def add_operation_steps(chapters):
         equipment[ammo]['description'].append(jump('装填与射击 · ' + display_name('dynasty:' + bow), equipment[bow]['id']))
     gear['description'].append(jump('先做连弩', equipment['repeating_crossbow']['id']))
     equipment['repeating_crossbow']['description'].append(jump('升级重弩', equipment['siege_crossbow']['id']))
+    for supply, material in [('army_ration', 'kappa_scale'), ('antidote_pill', 'locust_dust')]:
+        equipment[supply]['description'].append(jump('另一种配方 · ' + display_name('dynasty:' + material), equipment[material]['id']))
+        equipment[material]['description'].append(jump('工作台配方 · ' + display_name('dynasty:' + supply), equipment[supply]['id']))
     c=byfile['dynasty_story_02']
     original=next(q for q in c['quests'] if q['id']=='100000000001000b')
     helpers=[]

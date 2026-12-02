@@ -129,9 +129,12 @@ def concise(q):
     elif q['kind']=='kill':goal=f'&e击败{name(q["target"])}×{q["count"]}。'
     elif q['kind']=='advancement':goal='&e'+clean(q.get('objective_title',q.get('display_title',q['title'])))
     else:goal=None
-    # Use one basic recipe here; alternative recipes remain accessible through JEI.
+    # Keep the actual alternatives for Cod4 crafting objectives so players can
+    # use the materials they collected on either route.
     recipes=[s for s in out if '→' in s and ('×' in s or '合成：' in s)]
-    if recipes:out=[s for s in out if s not in recipes]+[recipes[0]]
+    if recipes:
+        craft_goal = q.get('cod4_item') and q.get('objective_title', '').startswith('亲手合成')
+        out = [s for s in out if s not in recipes] + (recipes if craft_goal else recipes[:1])
     q['description']=([goal] if goal else [])+out+links[:2]
     if q.get('journey_task_quantity_changed'):
         from quest_snbt import list_compounds
@@ -157,6 +160,7 @@ def concise(q):
     if picture:q['description'].append(f'{{image:{ASSET}{picture}.png width:220 height:110 align:center fit:true}}')
 
 def preparations(source):
+    from quest_journey_help import OPTIONAL_MATERIAL_ROUTES
     from quest_story import recipe_index,name
     recipes=recipe_index();added=[]
     locked=json.loads(Path(__file__).with_name('quest_journey_preparations.json').read_text())['parents']
@@ -187,12 +191,15 @@ def preparations(source):
             costs = {recipe['ingredients'].get(target, 0) for recipe in recipes[q['target']]}
             if len(costs) == 1 and min(costs) > 1:
                 headline = f'取得{material}×1即可登记；做{product}需备{min(costs)}份。'
+            # The rubbing recovery recipe and ordinary cinnabar recipe both use paper.
+            # Collecting a rare rubbing is optional even on deployed preparation pages.
+            paper_for_talisman = target == 'minecraft:paper' and q['target'] == 'dynasty:talisman_paper'
             p=node('prep:'+q['id']+':'+str(index),'备料 · '+name(target),target,
-                   deps=[previous] if previous else deps,
+                   deps=[previous] if previous and not paper_for_talisman else deps,
                    description=[headline])
             if deployed:assert p['id']==deployed[index]['id'],'Deployed preparation order changed'
             p['section']=source['file'];p['for_quest']=q['id'];added.append(p);previous=p['id']
-        if q['role']!='main' and previous:
+        if q['role']!='main' and previous and q['id'] not in OPTIONAL_MATERIAL_ROUTES:
             q['deps']=[previous]
             q['journey_preparation']=True
     return added

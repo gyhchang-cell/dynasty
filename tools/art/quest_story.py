@@ -295,7 +295,7 @@ def build_source_book():
     ])
     chapter("05 · 幽冥帝陵", "终点：击败不死始皇，取得帝骸骨和第四个永久万能槽。", [
         take("underworld_portal", "把天朝旅行经验用到第二个维度。"),
-        take("underworld", "进入地府，先建立可撤退的据点。", "在主世界放下地府传送门并右键。把第二座带到地府，在落脚处放好做返程门，再去找帝陵。", kind="dimension"),
+        take("underworld", "进入地府，先建立可撤退的据点。", "在主世界放下地府传送门并右键。把第二座带到地府，在落脚处放好做返程门，记下坐标，再出发寻找不死始皇。", kind="dimension"),
         take("entered_underworld", "记录已经抵达地府。", kind="advancement"),
         take("undead_first_emperor", "拿到帝骸骨，推进高阶装备路线。", kind="kill", count=1),
         take("slay_emperor", "斩帝里程碑：领取第四个永久万能槽。", kind="advancement"),

@@ -70,7 +70,7 @@ def apply(chapters):
                 # An evolution already has its own correct smithing recipe in “how”.
                 # A later generic alternate recipe is redundant on that same page.
                 if '→' in s and ('×' in s or plain(s).startswith(('合成：','锻造台：'))):
-                    if recipe_seen:
+                    if recipe_seen and not plain(s).startswith('或：'):
                         tail=s.split('。',1)[1] if '。' in s else ''
                         if not tail.strip():continue
                         s=tail

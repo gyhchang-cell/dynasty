@@ -5,7 +5,27 @@ REMOVED_BLUEPRINT_PREPS = REMOVED_BLUEPRINT_PREPS | REMOVED
 def migrated_tasks(key, tasks):
     return tasks.replace('dynasty:refined_steel','dynasty:sky_feather') if key=='1000000000030280' else tasks
 
-def migrated_deps(deps, old):
+def migrated_deps(deps, old, quest_id=None):
+    # Only these deployed inventory goals regain their original chapter entrances.
+    routes = {
+        '10000000000000ca': ('10d324594efee4a2', []),
+        '1000000000070064': ('10d335d1d7aed544', ['10000000000001db']),
+        '1000000000030009': ('10d3a5c20e238e3e', ['1000000000030000']),
+        '1000000000030262': ('10d33dba5d37384b', ['1000000000030202']),
+        '1000000000030206': ('10d34dd21d0211ed', ['1000000000030200']),
+    }
+    if quest_id in routes:
+        previous, entrance = routes[quest_id]
+        assert deps == [previous]
+        return entrance
+    ordinary_paper = {
+        '10d357c9e5a5c073': ('10d3d11ce3353817', '100000000000014a'),
+        '10d3fd8b6ee669cc': ('10d3b67e4d995f2b', '1000000000030300'),
+    }
+    if quest_id in ordinary_paper:
+        rubbing, shared = ordinary_paper[quest_id]
+        assert deps == [rubbing] and old[rubbing]['deps'] == [shared]
+        return [shared]
     out=[]
     for dep in deps:
         values=migrated_deps(old[dep]['deps'],old) if dep in REMOVED_BLUEPRINT_PREPS else [dep]
@@ -136,7 +156,7 @@ class QuestJourneyTest(unittest.TestCase):
         for c in snapshot:
             for old in c['quests']:
                 if old['id'] in REMOVED_BLUEPRINT_PREPS:continue
-                self.assertEqual(migrated_deps(old['deps'],prior),self.after[old['id']]['deps'])
+                self.assertEqual(migrated_deps(old['deps'],prior,old['id']),self.after[old['id']]['deps'])
                 self.assertEqual(old.get('size',1.),self.after[old['id']].get('size',1.),
                                  'User requires unchanged quest button scale')
 
@@ -150,7 +170,7 @@ class QuestJourneyTest(unittest.TestCase):
             if key in REMOVED_BLUEPRINT_PREPS:continue
             n=self.after[key]
             for field in ('tasks','count','rewards','target','kind','deps'):
-                self.assertEqual(migrated_deps(q[field],old) if field=='deps' else migrated_tasks(key,q[field]) if field=='tasks' else q[field],n[field],(key,field))
+                self.assertEqual(migrated_deps(q[field],old,key) if field=='deps' else migrated_tasks(key,q[field]) if field=='tasks' else q[field],n[field],(key,field))
         for c in self.book:
             if not c['main']:continue
             self.assertTrue(all(q['role']=='main' for q in c['quests']))
