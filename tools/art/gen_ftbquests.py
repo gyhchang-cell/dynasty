@@ -202,7 +202,7 @@ CH1 = [
     I("sword_bronze", 1,
       desc="青铜剑：铁剑 + 青铜锭×3 + 兵器图纸（图纸在「二、农桑百工」里拿）。"),
     # ---- ② 冶炼与开矿线 ----
-    I("bronze_ingot", 4, branch=True, desc="铜 + 锡（或原版铜锭）熔成青铜锭，王朝的起步材料。"),
+    I("bronze_ingot", 4, branch=True, desc="在工作台用三块铜锭与一块铁锭无序合成四块青铜锭。"),
     I("refined_steel", 2),
     I("pickaxe_jade", 1),
     I("jade", 4, desc="挖玉矿（y 30 以下）。"),

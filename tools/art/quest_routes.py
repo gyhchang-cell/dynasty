@@ -106,11 +106,16 @@ def node(number, title, kind, target, purpose, how, *, count=1, items=None, xp=0
         "description":["&6&l为什么做&r", purpose, "", "&e&l现在怎么做&r", how]}
 
 
-def add_recipe(q, recipes, name):
+def add_recipe(q, recipes, name, preferred=None):
     if q["kind"] != "item":
         return
     q["recipe_ids"] = [r["id"] for r in recipes.get(q["target"], [])]
-    for recipe in recipes.get(q["target"], []):
+    ordered = recipes.get(q["target"], [])
+    if preferred:
+        if not any(r["id"] == preferred for r in ordered):
+            raise ValueError(f"Missing workshop recipe {preferred} for {q['target']}")
+        ordered = sorted(ordered, key=lambda r: r["id"] != preferred)
+    for recipe in ordered:
         text = " + ".join(f"{name(k)}×{v}" for k, v in recipe["ingredients"].items())
         q["description"] += ["", "&b&l材料与制作&r", text + f" → {name(q['target'])}×{recipe['output']}。",
                              "点击本页任务栏里的物品图标，直接打开 JEI 合成界面；多条配方任选一种。也可悬停按 R，任务不收走物品。"]

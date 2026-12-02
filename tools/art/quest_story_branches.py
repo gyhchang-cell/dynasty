@@ -60,11 +60,12 @@ def add_branches(chapters,recipes,name):
                 '在主世界寻找可采料的大型建筑。','用探险者指南针选择'+title+'；进入自然生成建筑范围完成探访。管理员放置仅供搭建，不保证触发探访。',xp=20,role='exploration_branch')
             visit.update(deps=[spine[2]['id']],subtitle='大型建筑',x=-5,y=9.0,icon='{ id: "minecraft:stone_bricks" }')
             c['quests'].append(visit)
-            steps=[('minecraft:raw_iron','矿场备料','采矿庄园有露天矿台；开采并持有8个粗铁。任务只检测物品，不限定采集位置。',8),
-                   ('dynasty:bronze_ingot','工坊再加工','带铜与锡到工坊，按实际配方制作青铜锭。',4)] if ci==1 else [
+            steps=[('minecraft:raw_iron','矿场备料','采矿庄园有露天矿台；带石镐或更好的镐采铁。背包里已有粗铁也能登记。',8),
+                   ('dynasty:bronze_ingot','工坊再加工','把铜锭和铁锭放进工作台，无序合成青铜锭。',4)] if ci==1 else [
                    ('dynasty:refined_steel','城中锻造','沿中街寻找工坊，利用材料箱和现有配方备好精钢。任务只检测持有。',4),
                    ('dynasty:jade','密库备玉','主殿后室与各楼上层有材料箱；收集玉料留作装备强化。任务只检测持有，不会要求清空所有宝箱。',4)]
             for i,(target,label,how,count) in enumerate(steps):
                 q=node(base+i+1,label,'item',target,how,how,count=count,xp=15,role='exploration_branch')
                 q.update(deps=[visit['id']],subtitle='探索材料',x=-2+i*3,y=9.0)
-                add_recipe(q,recipes,name);c['quests'].append(q)
+                preferred = {'dynasty:bronze_ingot': 'bronze_ingot_alloy', 'dynasty:refined_steel': 'refined_steel'}.get(target)
+                add_recipe(q,recipes,name,preferred);c['quests'].append(q)
