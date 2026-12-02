@@ -149,11 +149,13 @@ COIN_UPGRADES = {
 
 # These inventory objectives accept their finished item from either recipe.
 # Their deployed material tutorials remain available alongside the objective.
+STEEL_RECIPES = ('refined_steel', 'cod4/crab_steel')
 OPTIONAL_MATERIAL_ROUTES = {
+    '1000000000000006': STEEL_RECIPES,
     '10000000000000ca': ('fox_tail_charm', 'cod4/fox_charm'),
     '1000000000070064': ('sea_pearl', 'cod4/kappa_pearl'),
     '1000000000030009': ('bronze_ingot_alloy', 'recover_bixi_bronze_shell'),
-    '1000000000030262': ('refined_steel', 'cod4/crab_steel'),
+    '1000000000030262': STEEL_RECIPES,
     '1000000000030206': ('minecraft:arrow', 'recover_yecha_charred_feather'),
 }
 

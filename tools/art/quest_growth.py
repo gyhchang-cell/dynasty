@@ -78,7 +78,7 @@ def refine_route(rows,key,spec,recipes,name):
               '保留已有等级，锻造成另一种被动兵器。','在锻造台使用图纸、原兵器和材料。',
               items=[('dynasty:'+branch['base'],1),('dynasty:blueprint',1),('dynasty:'+branch['material'],1)])
     result=node(base+0x81,'兵器分支 · '+branch['zh'],'item','dynasty:'+branch['id'],
-                branch['effect'],f'锻造台：兵器图纸 + {name("dynasty:"+branch["base"])} + {name("dynasty:"+branch["material"])}。'
+                branch['effect'],f'锻造台：兵器图纸 + {name("dynasty:"+branch["base"])} + {name("dynasty:"+branch["material"])} → {branch["zh"]}。'
                 +branch['effect']+'之后仍可进化成'+name('dynasty:'+branch['next'])+'；配方见山河录本流派页。',xp=30)
     result['deps']=[prep['id']]
     for q in (prep,result):

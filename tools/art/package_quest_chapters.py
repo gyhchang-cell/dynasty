@@ -1,4 +1,5 @@
 """Build a config-only update after checking the three Dynasty 1.4.0 carriers."""
+from collections import Counter, defaultdict
 from io import BytesIO
 from pathlib import Path
 import hashlib
@@ -7,12 +8,20 @@ import re
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+from quest_journey_help import display_name
 from quest_snbt import list_compounds
+from quest_story import ingredient
 
 ROOT = Path(__file__).resolve().parents[2]
 CHAPTERS = Path("config/ftbquests/quests/chapters")
 CARRIERS = ("dynasty-1.4.0-modrinth.mrpack", "dynasty-1.4.0.mrpack", "dynasty-modpack-1.4.0.zip")
 OUTPUT = ROOT / "docs/quests-remaster/王朝任务书-1.4.0.zip"
+RECIPE_TYPES_BY_LABEL = {
+    "合成": {"minecraft:crafting_shaped", "minecraft:crafting_shapeless"},
+    "工作台无序合成": {"minecraft:crafting_shapeless"},
+    "无序合成": {"minecraft:crafting_shapeless"},
+    "烧炼": {"minecraft:smelting"},
+}
 
 
 def saved_objectives(raw):
@@ -27,6 +36,75 @@ def saved_objectives(raw):
     if not result:
         raise ValueError("No quest objectives in chapter")
     return result
+
+
+def displayed_recipes(book, installed):
+    """Bind explicit ingredient/output equations to recipes actually shipped in the JAR."""
+    lang = json.loads(installed.read("assets/dynasty/lang/zh_cn.json"))
+    index = defaultdict(list)
+    smithing_slots = defaultdict(list)
+    for path in installed.namelist():
+        if not re.fullmatch(r"data/[^/]+/recipes/.+\.json", path):
+            continue
+        recipe = json.loads(installed.read(path))
+        output = recipe.get("result")
+        if not output:
+            continue
+        result = {"item": output} if isinstance(output, str) else output
+        label = display_name(result["item"])
+        custom = result.get("nbt", {}).get("display", {}).get("Name")
+        if custom:
+            component = json.loads(custom)
+            label = lang[component["translate"]] if "translate" in component else component.get("text", label)
+        ingredients = recipe.get("ingredients", [])
+        if "pattern" in recipe:
+            ingredients = [recipe["key"][cell] for row in recipe["pattern"] for cell in row if cell != " "]
+        elif not ingredients:
+            ingredients = [recipe[k] for k in ("ingredient", "template", "base", "addition") if k in recipe]
+        if ingredients:
+            names = tuple(display_name(ingredient(entry)) for entry in ingredients)
+            count = result.get("count", 1)
+            index[label, count].append((Counter(names), recipe["type"], path))
+            if recipe["type"] == "minecraft:smithing_transform":
+                smithing_slots[label, count, names].append(path)
+
+    matched = set()
+    equations = 0
+    for chapter in book:
+        for quest in chapter["quests"]:
+            for line in quest["description"]:
+                text = re.sub(r"&[0-9a-fk-or]", "", line)
+                if text.startswith(("{", "本段 +")) or " → " not in text:
+                    continue
+                left, right = text.split(" → ", 1)
+                smithing = left.startswith("锻造台：")
+                output = re.fullmatch(r"([^×]+?)(?:×(\d+))?", right.split("。", 1)[0])
+                if not output or (not smithing and not output[2]):
+                    raise ValueError(f"Unrecognized recipe output on {quest['id']}: {line}")
+                amounts = Counter()
+                slots = []
+                for token in re.split("[+＋、]", left.rsplit("：", 1)[-1]):
+                    item = re.fullmatch(r"([^×]+?)(?:×(\d+))?", token.strip())
+                    if not item or (not smithing and not item[2]):
+                        raise ValueError(f"Unrecognized recipe quantity on {quest['id']}: {line}")
+                    name = item[1].strip()
+                    count = int(item[2] or 1)
+                    if smithing and count != 1:
+                        raise ValueError(f"Expected one item per smithing slot on {quest['id']}: {line}")
+                    slots.append(name)
+                    amounts["羽毛" if name == "普通羽毛" else name] += count
+                result_key = output[1], int(output[2] or 1)
+                if smithing:
+                    paths = smithing_slots[(*result_key, tuple(slots))]
+                else:
+                    allowed = RECIPE_TYPES_BY_LABEL.get(left.partition("：")[0])
+                    paths = [path for counts, kind, path in index[result_key]
+                             if counts == amounts and (allowed is None or kind in allowed)]
+                if not paths:
+                    raise ValueError(f"No shipped recipe matches {quest['id']}: {line}")
+                matched.update(paths)
+                equations += 1
+    return equations, matched
 
 
 def build():
@@ -46,6 +124,8 @@ def build():
                     required.add("assets/dynasty/" + key)
 
     with ZipFile(ROOT / "modpack/mods/dynasty-1.4.0.jar") as installed:
+        equations, recipes = displayed_recipes(metadata, installed)
+        required.update(recipes)
         installed_resources = {path: installed.read(path) for path in required}
 
     for name in CARRIERS:
@@ -82,7 +162,7 @@ def build():
                 temporary.replace(OUTPUT)
             finally:
                 temporary.unlink(missing_ok=True)
-    print(f"{len(payload)} chapters, {sum(map(len, objectives.values()))} quests, {len(required)} resources, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
+    print(f"{len(payload)} chapters, {sum(map(len, objectives.values()))} quests, {len(required)} resources including {len(recipes)} recipes for {equations} equations, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
 
 
 if __name__ == "__main__":
