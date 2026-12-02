@@ -273,7 +273,7 @@ def simplify(q):
         wild_route = CAMPAIGN_DROPS[target]
         if wild_route:
             details.insert(1, wild_route)
-        details.insert(2 if wild_route else 1, '走军阵路线时，开战前留好背包空位。结算后查看背包，实际拿到信物才能完成本页。')
+        details.insert(2 if wild_route else 1, '走军阵时，开战前留好背包空位，主将活着等到结算。拿到信物后查背包，这一页才会点亮。')
         q['description'] = details
     if target.startswith('guide:slot_'):
         slot=clean(q['title']).split(' · ')[0]
@@ -328,6 +328,7 @@ def simplify(q):
             jump('首领招式应对',ident('boss:'+army[1]+':应对')),
             f'{{image:{ASSET}army_stage.png width:220 height:110 align:center fit:true}}']
         if stage == 0:
+            q['description'].insert(3, '由士兵牵制首领，主将留在战区等结算。主将与首领同时倒下时，即使过关，复活后也可能拿不到战利品。')
             q['description'].insert(3,'首次领取本节点奖励：永久增加1个万能饰品槽。')
             q['description'].insert(4,jump('军阵入场 · 科举中第','100000000000012a'))
         else:
@@ -455,6 +456,8 @@ def simplify(q):
     if target == 'dynasty:talisman_paper' and not q.get('for_quest'):
         q['description'] = [s for s in q['description'] if '→' not in s]
         q['description'].append(source_hint(target))
+    if q['id'] == '1000000000030306':
+        q['description'].append('从零备料时带一张纸、两份朱砂。用掉一份朱砂做符纸，另一份留在背包里登记。')
     if q['id'] in OPTIONAL_MATERIAL_ROUTES:
         q['description'] = [s for s in q['description'] if '→' not in s] + material_route_lines(q)
     cod4_help(q)

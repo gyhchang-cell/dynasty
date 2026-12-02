@@ -17,6 +17,10 @@ python3 -B tools/cod4/program-release-regression/audit_army_quest_claims.py
 python3 -B tools/cod4/program-release-regression/run_chensha_claim_research.py
 python3 -B tools/cod4/program-release-regression/audit_army_death_callbacks.py
 python3 -B tools/cod4/program-release-regression/audit_zhenyuan_reward_save_boundary.py
+python3 -B tools/cod4/program-release-regression/run_army_custody_sequence.py
+python3 -B tools/cod4/program-release-regression/audit_bixi_supply.py
+python3 -B tools/cod4/program-release-regression/run_bixi_site_fixture.py
+python3 -B tools/cod4/program-release-regression/audit_army_reusable_custody.py
 ```
 
 - COD2-DUN-01 exercises the five timed Mercury Gate orders through the release block callback, core ticker, room storage and gate block states. `--case deadline_same_tick` selects just the deadline cases.
@@ -29,6 +33,9 @@ python3 -B tools/cod4/program-release-regression/audit_zhenyuan_reward_save_boun
 - The Mercury eligibility research checks the current shooter filter, the base projectile's saved owner fields and the legacy room loader's treatment of existing progress and reward flags.
 - The army first-kill replay checks rejection before settlement, rejection during transfer, direct inventory receipt and the Sky General's separate advancement. The taskbook audit joins advancement and item nodes to their shipped conditions and checks Chensha's navigation pages.
 - The Chensha claim replay checks participation, the actual defeat transition, ownership and retryable partial delivery with fixture loot. The callback and Zhenyuan audits inspect typed veto plumbing and the native save exception path.
+- The custody sequence replay follows ordinary drops, same-tick commander and boss deaths, the respawn inventory and Clone branches, and controlled late or refused handoffs through the released code.
+- The Bixi audit checks spawn registration, structure and feature data, existing material sources and taskbook consumers. Its companion fixture runs the scan admission prefix, direct placement admission, stored marker and local layout reads, and cross-dimension release against separate in-memory states.
+- The army custody comparison reuses prior pinned evidence and runs the shipped pending-reward codec and inventory transfer instructions. It checks wrong, dead and spectator recipients before replaying a tagged remainder for a replacement player with the same UUID.
 
 Each command writes JSON to standard output and checks the pinned release inputs. The Mercury and T36 runners support `--strict` to fail on a known defect as well. The checks run without a game JVM, save, launcher or marker.
 
