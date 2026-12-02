@@ -275,6 +275,8 @@ def simplify(q):
         if wild_route:
             details.insert(1, wild_route)
         details.insert(2 if wild_route else 1, '走军阵时，开战前留好背包空位，主将活着等到结算。拿到信物后查背包，这一页才会点亮。')
+        if target == 'dynasty:sky_token':
+            details[2 if wild_route else 1] = '先完成「天将伏诛」，再把一枚天将令留在背包里，等本页点亮后再用于祭坛或锻造。'
         q['description'] = details
     if target.startswith('guide:slot_'):
         slot=clean(q['title']).split(' · ')[0]
@@ -328,6 +330,8 @@ def simplify(q):
             jump('备战 · 买兵与出阵','1000000000000147'),
             jump('首领招式应对',ident('boss:'+army[1]+':应对')),
             f'{{image:{ASSET}army_stage.png width:220 height:110 align:center fit:true}}']
+        if army[1] == 'nine_heaven_general':
+            q['description'].insert(3, '想在这一场同时取得「天将伏诛」，让士兵牵制，最后一击由你打出。开战前留好背包空位，主将活着等到结算。')
         if stage == 0:
             q['description'].insert(3, '由士兵牵制首领，主将留在战区等结算。主将与首领同时倒下时，即使过关，复活后也可能拿不到战利品。')
             q['description'].insert(3,'首次领取本节点奖励：永久增加1个万能饰品槽。')
