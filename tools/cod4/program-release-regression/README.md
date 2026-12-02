@@ -12,6 +12,11 @@ python3 -B tools/cod4/program-release-regression/run_mercury_old_arrow.py
 python3 -B tools/cod4/program-release-regression/run_army_native_loot.py
 python3 -B tools/cod4/program-release-regression/run_army_relogin_research.py
 python3 -B tools/cod4/program-release-regression/run_mercury_eligibility_research.py
+python3 -B tools/cod4/program-release-regression/run_army_first_kill_research.py
+python3 -B tools/cod4/program-release-regression/audit_army_quest_claims.py
+python3 -B tools/cod4/program-release-regression/run_chensha_claim_research.py
+python3 -B tools/cod4/program-release-regression/audit_army_death_callbacks.py
+python3 -B tools/cod4/program-release-regression/audit_zhenyuan_reward_save_boundary.py
 ```
 
 - COD2-DUN-01 exercises the five timed Mercury Gate orders through the release block callback, core ticker, room storage and gate block states. `--case deadline_same_tick` selects just the deadline cases.
@@ -22,6 +27,8 @@ python3 -B tools/cod4/program-release-regression/run_mercury_eligibility_researc
 - The COD6 settlement fixture executes the shipped loot handler with the fixed Forge inventory and entity-admission paths. Both fixtures check the selected modpack and release-carrier classes before running. Use `--strict` to fail on reproduced defects.
 - The COD6 relogin research checks shipped logout, login, clone and respawn behavior. It also compares the existing dungeon receipt under a full inventory, a partial merge and a subsequent retry.
 - The Mercury eligibility research checks the current shooter filter, the base projectile's saved owner fields and the legacy room loader's treatment of existing progress and reward flags.
+- The army first-kill replay checks rejection before settlement, rejection during transfer, direct inventory receipt and the Sky General's separate advancement. The taskbook audit joins advancement and item nodes to their shipped conditions and checks Chensha's navigation pages.
+- The Chensha claim replay checks participation, the actual defeat transition, ownership and retryable partial delivery with fixture loot. The callback and Zhenyuan audits inspect typed veto plumbing and the native save exception path.
 
 Each command writes JSON to standard output and checks the pinned release inputs. The Mercury and T36 runners support `--strict` to fail on a known defect as well. The checks run without a game JVM, save, launcher or marker.
 

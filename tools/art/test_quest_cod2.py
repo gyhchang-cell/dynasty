@@ -1,6 +1,7 @@
 """Chensha elite branches must use real, ownership-scoped kill detectors."""
 import json
 import unittest
+import zipfile
 from pathlib import Path
 import quest_cod2
 import quest_story
@@ -69,6 +70,23 @@ class ChenshaQuestTest(unittest.TestCase):
             self.assertIn(quest_story.LANG['entity.dynasty.' + mob], text)
             self.assertIn(quest_story.LANG['structure.dynasty.imperial_tomb'], text)
             self.assertNotIn('界碑', text)
+
+    def test_workshop_links_match_packaged_materials_and_compatible_bolts(self):
+        pages = {q['cod4_item']: q for q in self.quests.values() if q.get('cod4_item')}
+        ingredients = {'qimen_gear', 'qimen_cable', 'repeating_crossbow', 'crab_shell'}
+        ammo_pairs = {'repeating_crossbow': 'repeating_bolt', 'siege_crossbow': 'heavy_bolt'}
+        with zipfile.ZipFile(ROOT / 'modpack/mods/dynasty-1.4.0.jar') as jar:
+            for item in (*ammo_pairs, *ammo_pairs.values(), 'rope_dart', 'flying_claw', 'meteor_hammer', 'mandarin_duck_axe'):
+                recipe = json.loads(jar.read(f'data/dynasty/recipes/cod4/{item}.json'))
+                links = [json.loads(s) for s in pages[item]['description'] if s.startswith('{"')]
+                materials = {x['item'] for x in recipe['ingredients']}
+                self.assertEqual(
+                    {pages[k]['id'] for k in ingredients if 'dynasty:' + k in materials},
+                    {l['clickEvent']['value'] for l in links if l['text'].startswith('备料 · ')}, item)
+                for bow, bolt in ammo_pairs.items():
+                    if item in (bow, bolt):
+                        other = bolt if item == bow else bow
+                        self.assertIn(pages[other]['id'], [l['clickEvent']['value'] for l in links])
 
     def test_named_recipe_results_are_shown_on_their_ingredient_pages(self):
         ordinary = quest_story.recipe_index()

@@ -86,12 +86,12 @@ WILD_HELP = {
  'locust_dust':('沙漠、恶地或热带草原的蝗群', '蝗粉用于淬毒矢、毒烟弹，也有避毒丹配方。'),
 }
 COD4_OPERATIONS = {
- 'qimen_gear':['初次进工坊，用精钢配方做两件机括。想做连弩可先留一件，备齐弩、奇门钢索和玉后再组装。',
+ 'qimen_gear':['精钢配方一次做两件机括。一件做连弩，另一件留给重弩升级；练射先用普通箭。',
                '若已在沉沙玄宫工匠室取得高阶机关图纸，也可把图纸与铁锭×4、铜锭×2、红石粉×1合成奇门机括×8。'],
  'qimen_cable':['钢索用于绳镖、飞爪和流星锤；修复残破水车也要一条。'],
  'repeating_crossbow':[
-    '背包带箭。按住右键蓄满后松手装填，再按住右键依次发射，最多装3发。',
-    '普通箭也能装；专用弹药用连发弩矢，不能装重钢弩矢。'],
+    '按住右键蓄满后松手装填，最多装3发；只有一两支箭也能装。再按住右键依次发射，中途松手会保留余弹。',
+    '生存模式装填时就扣箭。普通箭和连发弩矢均可，不能装重钢弩矢。'],
  'siege_crossbow':[
     '按住右键蓄满后松手装填，再按住右键发射，一次1发。普通箭或重钢弩矢均可，不能装连发弩矢。',
     '射击会后退，避开悬崖；升级配方会消耗连弩。'],
@@ -245,7 +245,7 @@ def simplify(q):
         wild_route = CAMPAIGN_DROPS[target]
         if wild_route:
             details.insert(1, wild_route)
-        details.insert(2 if wild_route else 1, '打军阵时，胜利结算才发战利品。开战前给背包留一格。')
+        details.insert(2 if wild_route else 1, '走军阵路线时，开战前留好背包空位。结算后查看背包，实际拿到信物才能完成本页。')
         q['description'] = details
     if target.startswith('guide:slot_'):
         slot=clean(q['title']).split(' · ')[0]
@@ -499,6 +499,22 @@ def add_operation_steps(chapters):
     armory = equipment['abandoned_armory']
     armory['description'].append(jump('拆解所得 · 奇门机括', gear['id']))
     gear['description'].append(jump('探索取材 · 沙海商旅院废弃军械', armory['id']))
+    # These are optional book links. Learning a use for a component should
+    # never require turning it in or completing an extra save-dependent task.
+    from quest_story import recipe_index
+    recipes = recipe_index()
+    for item in ('repeating_crossbow', 'siege_crossbow', 'rope_dart', 'flying_claw',
+                 'meteor_hammer', 'mandarin_duck_axe', 'repeating_bolt', 'heavy_bolt'):
+        page = equipment[item]
+        recipe = next(r for r in recipes['dynasty:' + item] if r['id'] == 'cod4/' + item)
+        for ingredient in ('qimen_gear', 'qimen_cable', 'repeating_crossbow', 'crab_shell'):
+            if 'dynasty:' + ingredient in recipe['ingredients']:
+                page['description'].append(jump('备料 · ' + display_name('dynasty:' + ingredient), equipment[ingredient]['id']))
+    for bow, ammo in [('repeating_crossbow', 'repeating_bolt'), ('siege_crossbow', 'heavy_bolt')]:
+        equipment[bow]['description'].append(jump('可选专用弹 · ' + display_name('dynasty:' + ammo), equipment[ammo]['id']))
+        equipment[ammo]['description'].append(jump('装填与射击 · ' + display_name('dynasty:' + bow), equipment[bow]['id']))
+    gear['description'].append(jump('先做连弩', equipment['repeating_crossbow']['id']))
+    equipment['repeating_crossbow']['description'].append(jump('升级重弩', equipment['siege_crossbow']['id']))
     c=byfile['dynasty_story_02']
     original=next(q for q in c['quests'] if q['id']=='100000000001000b')
     helpers=[]

@@ -14,7 +14,7 @@ import zipfile
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/art"))
-from quest_snbt import list_compounds, object_id
+from quest_snbt import inline_fields, list_compounds, object_id
 
 TARGETS = {
     "crab_soldier_shell_charm": ("dynasty:scale_plate", {"DynastyInfusion": {"version": 1, "slot0": "crab_shell"}}),
@@ -33,6 +33,22 @@ def contains(actual, required):
         return isinstance(actual, dict) and all(k in actual and contains(actual[k], v) for k, v in required.items())
     # Python considers True == 1; NBT identity must not silently inherit that rule.
     return type(actual) is type(required) and actual == required
+
+
+def classify_objective(task, base):
+    fields = inline_fields(task)
+    kind = json.loads(fields["type"]).removeprefix("ftbquests:")
+    if kind == "advancement":
+        if json.loads(fields["advancement"]) == "dynasty:cod4_obtain_" + base.split(":")[1]:
+            return "BASE_ID_ONLY_NOT_VARIANT_RECEIPT"
+    elif kind == "item":
+        stack = fields["item"]
+        item = inline_fields(stack) if stack.startswith("{") else {"id": stack}
+        if json.loads(item["id"]) == base:
+            if "tag" in item:
+                return "TAGGED_STACK_REQUIRES_NBT_AND_MATCH_MODE_REVIEW"
+            return "BASE_ID_ONLY_NOT_VARIANT_RECEIPT"
+    return None
 
 
 def audit(root=ROOT):
@@ -83,10 +99,9 @@ def audit(root=ROOT):
             for quest in quests.values():
                 matches = []
                 for task in quest["tasks"]:
-                    item = re.search(r'\bitem:\s*(?:\{\s*id:\s*)?"' + re.escape(base) + '"', task)
-                    advancement = re.search(r'\badvancement:\s*"dynasty:cod4_obtain_' + re.escape(base.split(":")[1]) + '"', task)
-                    if item or advancement:
-                        matches.append({"raw": task, "classification": "BASE_ID_ONLY_NOT_VARIANT_RECEIPT"})
+                    classification = classify_objective(task, base)
+                    if classification:
+                        matches.append({"raw": task, "classification": classification})
                 if matches:
                     candidates.append({**{k: v for k, v in quest.items() if k != "tasks"}, "matching_tasks": matches})
             rows.append(dict(
