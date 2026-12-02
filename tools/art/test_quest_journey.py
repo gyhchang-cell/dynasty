@@ -849,6 +849,35 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertTrue(jade['unverified_source'])
         self.assertIn('生存来源', ' '.join(jade['description']))
 
+    def test_branch_weapons_rejoin_the_first_upgrade_with_the_shipped_slot_order(self):
+        from gen_school_branches import BRANCHES
+        from zipfile import ZipFile
+        from package_quest_chapters import displayed_recipes
+
+        def links(page):
+            return {json.loads(line)['clickEvent']['value'] for line in page['description']
+                    if line.startswith('{') and 'change_page' in line}
+
+        with ZipFile(story.ROOT / 'modpack/mods/dynasty-1.4.0.jar') as installed:
+            for route, spec in BRANCHES.items():
+                pages = [q for q in self.after.values() if q.get('route') == route]
+                prep = next(q for q in pages if q['title'] == '分支备料')
+                branch = next(q for q in pages if q['title'].startswith('兵器分支 · '))
+                base = next(q for q in pages if q['title'].startswith('成器 · '))
+                upgrade = next(q for q in pages if q['title'].startswith('进化 1 · '))
+                self.assertIn(base['id'], links(prep))
+                self.assertIn(upgrade['id'], links(branch))
+                alternate, = [s for s in upgrade['description'] if s.startswith('分支锻造：')]
+                sample = [{'quests': [dict(id=upgrade['id'], description=[alternate])]}]
+                self.assertEqual((1, {f'data/dynasty/recipes/branch_{spec["id"]}_advance.json'}),
+                                 displayed_recipes(sample, installed))
+                template, weapon, material = alternate.split('：')[1].split(' → ')[0].split('＋')
+                wrong = alternate.replace('＋'.join((template, weapon, material)),
+                                          '＋'.join((template, material, weapon)))
+                sample[0]['quests'][0]['description'] = [wrong]
+                with self.assertRaisesRegex(ValueError, 'No shipped recipe'):
+                    displayed_recipes(sample, installed)
+
     def test_brewing_filters_require_the_actual_potion_and_keep_legacy_identity(self):
         c=next(c for c in self.book if c['file']=='dynasty_c1')
         export=story.encode(c)

@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from quest_journey_help import display_name
 from quest_snbt import list_compounds
-from quest_story import ingredient
+from quest_story import encode, ingredient
 
 ROOT = Path(__file__).resolve().parents[2]
 CHAPTERS = Path("config/ftbquests/quests/chapters")
@@ -77,7 +77,7 @@ def displayed_recipes(book, installed):
                 if text.startswith(("{", "本段 +")) or " → " not in text:
                     continue
                 left, right = text.split(" → ", 1)
-                smithing = left.startswith("锻造台：")
+                smithing = left.startswith(("锻造台：", "分支锻造："))
                 output = re.fullmatch(r"([^×]+?)(?:×(\d+))?", right.split("。", 1)[0])
                 if not output or (not smithing and not output[2]):
                     raise ValueError(f"Unrecognized recipe output on {quest['id']}: {line}")
@@ -116,6 +116,9 @@ def build():
         raise ValueError("Chapter files differ from the current quest book")
     required = set()
     for chapter in metadata:
+        path = str(CHAPTERS / (chapter["file"] + ".snbt"))
+        if encode(chapter).encode("utf-8") != payload[path]:
+            raise ValueError(f"Generated chapter differs from the book being verified: {path}")
         for quest in chapter["quests"]:
             for key in re.findall(r'advancement: "dynasty:([\w/]+)"', quest["tasks"]):
                 required.add(f"data/dynasty/advancements/{key}.json")

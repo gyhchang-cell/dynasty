@@ -22,6 +22,7 @@ python3 -B tools/cod4/program-release-regression/audit_bixi_supply.py
 python3 -B tools/cod4/program-release-regression/run_bixi_site_fixture.py
 python3 -B tools/cod4/program-release-regression/audit_army_reusable_custody.py
 python3 -B tools/cod4/program-release-regression/run_army_lifecycle_order.py
+python3 -B tools/cod4/program-release-regression/run_army_split_save.py
 ```
 
 - COD2-DUN-01 exercises the five timed Mercury Gate orders through the release block callback, core ticker, room storage and gate block states. `--case deadline_same_tick` selects just the deadline cases.
@@ -38,6 +39,7 @@ python3 -B tools/cod4/program-release-regression/run_army_lifecycle_order.py
 - The Bixi audit checks spawn registration, structure and feature data, existing material sources and taskbook consumers. Its companion fixture runs the scan admission prefix, direct placement admission, stored marker and local layout reads, and cross-dimension release against separate in-memory states.
 - The army custody comparison reuses prior pinned evidence and runs the shipped pending-reward codec and inventory transfer instructions. It checks wrong, dead and spectator recipients before replaying a tagged remainder for a replacement player with the same UUID.
 - The army lifecycle fixture runs the shipped server END handler, logout storage request, selected player NBT read/write instructions, and the cross-dimension callback order. It compares separated deaths, relogin and respawn, duplicate settlement, and a later encounter with the same boss type. Disk I/O, packet transport, and world mutations are modeled.
+- The split-save fixture pairs before/after player and world-event reward tags across a complete or partial insert. `--probe partial --pair world_after` isolates one pairing. The complete run also checks same-tag ownership ambiguity, a two-owner mixed snapshot, a full-inventory reconnect and integrated-host tag selection. `--historical` checks the archived WorldEvent GameTest class and native batch log.
 
 Each command writes JSON to standard output and checks the pinned release inputs. The Mercury and T36 runners support `--strict` to fail on a known defect as well. The checks run without a game JVM, save, launcher or marker.
 

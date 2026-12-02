@@ -58,6 +58,7 @@ def refine_route(rows,key,spec,recipes,name):
         q['description']=[body]+links
         add_recipe(q,recipes,name)
     previous=rows[2]['id']
+    branch=BRANCHES[key]
     for stage,(old,new,material) in enumerate(EVOLUTIONS[key],1):
         rid=f'evolve_{key}_{stage}'
         mats=[('dynasty:blueprint',1),('dynasty:'+material,1)]
@@ -71,19 +72,24 @@ def refine_route(rows,key,spec,recipes,name):
         for q in (prep,result):
             q.update(route=key,subtitle='锻造进化',shape='square')
             add_recipe(q,recipes,name)
+        if stage == 1:
+            first_upgrade = result['id']
+            result['description'].append(
+                f'分支锻造：兵器图纸×1＋{branch["zh"]}×1＋{name("dynasty:"+branch["next_material"])}×1 → {name("dynasty:"+branch["next"])}×1。')
         rows.extend((prep,result))
         previous=result['id']
-    branch=BRANCHES[key]
     prep=node(base+0x80,'分支备料','item','dynasty:'+branch['base'],
-              '保留已有等级，锻造成另一种被动兵器。','在锻造台使用图纸、原兵器和材料。',
+              '保留已有等级，锻造成另一种被动兵器。','先让「成器」页登记原兵器，再把它放进锻造台中槽。',
               items=[('dynasty:'+branch['base'],1),('dynasty:blueprint',1),('dynasty:'+branch['material'],1)])
     result=node(base+0x81,'兵器分支 · '+branch['zh'],'item','dynasty:'+branch['id'],
                 branch['effect'],f'锻造台：兵器图纸 + {name("dynasty:"+branch["base"])} + {name("dynasty:"+branch["material"])} → {branch["zh"]}。'
-                +branch['effect']+'之后仍可进化成'+name('dynasty:'+branch['next'])+'；配方见山河录本流派页。',xp=30)
+                +branch['effect'],xp=30)
     result['deps']=[prep['id']]
     for q in (prep,result):
         q.update(route=key,subtitle='被动兵器分支',shape='square')
         add_recipe(q,recipes,name)
+    prep['description'].append(jump('先登记 · '+name('dynasty:'+branch['base']),rows[2]['id']))
+    result['description'].append(jump('回到进化路线 · '+name('dynasty:'+branch['next']),first_upgrade))
     rows.extend((prep,result))
     # Only real accessory evolution links connect; no gates on weapons or mastery.
     from gen_trinkets7 import ITEMS, TRINKETS

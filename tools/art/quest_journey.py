@@ -134,7 +134,8 @@ def concise(q):
     recipes=[s for s in out if '→' in s and ('×' in s or '合成：' in s)]
     if recipes:
         craft_goal = q.get('cod4_item') and q.get('objective_title', '').startswith('亲手合成')
-        out = [s for s in out if s not in recipes] + (recipes if craft_goal else recipes[:1])
+        visible = recipes if craft_goal else [recipes[0], *(s for s in recipes[1:] if s.startswith('分支锻造：'))]
+        out = [s for s in out if s not in recipes] + visible
     q['description']=([goal] if goal else [])+out+links[:2]
     if q.get('journey_task_quantity_changed'):
         from quest_snbt import list_compounds
