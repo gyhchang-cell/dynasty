@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """生成可直接上传的整合包：
 1) dist/dynasty-modpack-1.4.0.zip   —— CurseForge「整合包」上传格式（manifest.json + overrides/）
-2) dist/dynasty-1.4.0.mrpack        —— Modrinth「整合包」上传格式（modrinth.index.json + overrides/）
+2) dist/dynasty-1.4.0-modrinth.mrpack        —— Modrinth「整合包」上传格式（modrinth.index.json + overrides/）
 """
 import argparse, json, os, shutil, zipfile, hashlib
 from export_policy import release_mod, release_config
 from check_modrinth_pack import check_pack
 from modrinth_release import prepare_release, manual_guide
+
+VERSION = "1.4.0"
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--platform', choices=('both', 'curseforge', 'modrinth'), default='both')
@@ -17,12 +19,15 @@ if args.modrinth_filename and (os.path.basename(args.modrinth_filename) != args.
                               or not args.modrinth_filename.endswith('.mrpack')):
     parser.error('--modrinth-filename 必须为 .mrpack 文件名')
 
+mr_filename = args.modrinth_filename or f'dynasty-{VERSION}-modrinth.mrpack'
+if mr_filename.casefold() in {f'dynasty-{VERSION}.mrpack', f'dynasty-{VERSION}-complete.mrpack'}:
+    parser.error('该文件名已用于本地完整游玩包，请另选 Modrinth 成品文件名')
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DIST = os.path.join(ROOT, "dist")
 MODS = os.path.join(ROOT, "modpack", "mods")
 os.makedirs(DIST, exist_ok=True)
 
-VERSION = "1.4.0"
 OWN_JAR = "dynasty-%s.jar" % VERSION
 OURS = os.path.join(MODS, OWN_JAR)
 assert os.path.exists(OURS), "先运行 ./gradlew build 生成 " + OWN_JAR
@@ -152,7 +157,7 @@ if args.platform in ('both', 'modrinth'):
         "files": mr_files,
         "dependencies": {"minecraft": "1.20.1", "forge": "47.4.10"},
     }
-    mr_zip = os.path.join(DIST, args.modrinth_filename or "dynasty-%s.mrpack" % VERSION)
+    mr_zip = os.path.join(DIST, mr_filename)
     temporary = mr_zip + '.pending'
     guide = manual_guide(manual) if not args.bundle_ftb else None
     try:

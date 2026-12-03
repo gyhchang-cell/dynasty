@@ -2,11 +2,13 @@
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from export_ftb_complete import REQUIRED, export
@@ -83,6 +85,47 @@ class CompletePackTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '文件名'):
             export(self.root, mrpack_only=True, core_jar=self.root/'modpack/mods/dynasty-1.3.0.jar')
         self.assertEqual(previous, output.read_bytes())
+
+    def test_manual_entry_preserves_build_selection_in_all_three_formats(self):
+        script = self.root / 'tools/art/make_manual_and_guide.py'
+        shutil.copyfile(Path(__file__).with_name(script.name), script)
+        (self.root / 'docs').mkdir()
+        requested = self.root / 'another build' / self.core.name
+        requested.parent.mkdir()
+        self.jar(requested, 'dynasty', '# current build')
+        args = [str(script), '--core-jar', str(requested)]
+        with patch.object(sys, 'argv', args):
+            runpy.run_path(str(script), run_name='__main__')
+        dist = self.root / 'dist'
+        outputs = {'manual.zip': 'mods/', 'complete.zip': 'overrides/mods/',
+                   'complete.mrpack': 'overrides/mods/'}
+        for suffix, prefix in outputs.items():
+            with zipfile.ZipFile(dist / ('dynasty-1.4.0-' + suffix)) as archive:
+                self.assertEqual(requested.read_bytes(), archive.read(prefix + self.core.name))
+        self.assertEqual(Path(__file__).resolve().parents[2].joinpath('docs/upload.md').read_bytes(),
+                         (self.root / 'docs/upload.md').read_bytes())
+
+    def test_platform_export_preserves_full_play_archives(self):
+        script = self.root / 'tools/art/make_uploadable_packs.py'
+        shutil.copyfile(Path(__file__).with_name(script.name), script)
+        (self.root / 'tools/art/ftb_mods.json').write_text('[]')
+        shutil.copyfile(self.core, self.root / 'modpack/mods' / self.core.name)
+        dist = self.root / 'dist'
+        dist.mkdir()
+        reserved = ['dynasty-1.4.0.mrpack', 'dynasty-1.4.0-complete.mrpack']
+        for name in reserved:
+            (dist / name).write_bytes(b'previous local release')
+        args = [str(script), '--platform', 'modrinth']
+        # Dependency resolution is covered independently. Exercise the real writer and verifier offline.
+        with patch.object(sys, 'argv', args), patch('modrinth_release.prepare_release', return_value=([], [], [])):
+            runpy.run_path(str(script), run_name='__main__')
+        with zipfile.ZipFile(dist / 'dynasty-1.4.0-modrinth.mrpack') as archive:
+            self.assertEqual(self.core.read_bytes(), archive.read('overrides/mods/' + self.core.name))
+        for name in reserved:
+            with patch.object(sys, 'argv', [*args, '--modrinth-filename', name]), self.assertRaises(SystemExit) as error:
+                runpy.run_path(str(script), run_name='__main__')
+            self.assertEqual(2, error.exception.code)
+            self.assertEqual(b'previous local release', (dist / name).read_bytes())
 
     def test_complete_pack_keeps_quests_and_fresh_core(self):
         output = export(self.root)

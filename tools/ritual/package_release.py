@@ -53,7 +53,7 @@ def main():
     staged = ROOT / "modpack/mods" / JAR_NAME
     if staged.exists():
         shutil.copy2(staged, backup / JAR_NAME)
-    archive_names = ["dynasty-modpack-1.4.0.zip", "dynasty-1.4.0.mrpack", "dynasty-1.4.0-manual.zip"]
+    archive_names = ["dynasty-modpack-1.4.0.zip", "dynasty-1.4.0-modrinth.mrpack", "dynasty-1.4.0-manual.zip"]
     for name in archive_names:
         old = ROOT / "dist" / name
         if old.exists():
