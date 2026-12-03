@@ -80,6 +80,8 @@ def add_world_mainline(chapters):
             q['world_story_gate']=dragon['id']
     for base in (10,20,40):
         byid[code(1,0x90000+base+2)]['deps']=[code(1,0x90000+base)]
+    # Xuanwu shell uses scales, steel and a blueprint. The bone stays an optional find.
+    byid[code(1,0x9002b)]['deps']=[code(1,0x90028)]
     for i in (0,1,2,3,11,21,41):
         q=byid[code(1,0x90000+i)]
         q['subtitle']='保留旧记录 · 不要求为终章再战'

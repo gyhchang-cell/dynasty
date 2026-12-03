@@ -26,8 +26,8 @@ def add_boss_ascent(chapters, recipes, name):
          '进入天朝后，用自然指南针找「碧海云海」，带好抗火补给。','在碧海云海寻找凤凰。若先去九霄天界，也可在「云海」寻找。',
          '凤凰有机会掉落一至三根凤凰羽。先登记一根，留下两根做朱雀羽。'),
         (40,'玄武','underworld','undead_first_emperor','emperor_bone','xuanwu_shell','ritual_xuanwu',6,
-         '进入地府幽冥，安置回程门，再出发找亡故始皇。','遇到亡故始皇先清兵俑，再破盾输出。留好帝骸骨。',
-         '把帝骸骨放进背包登记。做玄武壳另备龙鳞、精钢和兵器图纸，帝骸骨留作他用。')]
+         '进入地府幽冥并安置回程门。已备好龙鳞、精钢和兵器图纸就可以做玄武壳；想收集帝骸骨可去讨伐亡故始皇。','遇到亡故始皇先清兵俑，再破盾输出。留好帝骸骨。',
+         '一块帝骸骨配两块玉和一枚龙晶可做玄天玉。')]
     for base,theme,dimension,boss,material,offering,adv,y,travel,hunt,gather in branches:
         add(base,theme+' · 远行准备','dimension','dynasty:'+dimension,8,y,(3,),how=travel,icon='dynasty:'+offering)
         add(base+1,theme+' · '+{'dragon_king':'龙王','nine_heaven_general':'九霄天将','phoenix':'凤凰支线','undead_first_emperor':'不死始皇'}[boss],

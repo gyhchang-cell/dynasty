@@ -18,6 +18,22 @@ def migrated_deps(deps, old, quest_id=None):
         previous, entrance = routes[quest_id]
         assert deps == [previous]
         return entrance
+    # Independent creature drops share an expedition entrance. Every removed gate
+    # must already lead back through exactly this chain in the deployed book.
+    hunting_routes = {
+        '1000000000c40017': ('1000000000c40016','100000000001000b'),
+        '1000000000c40018': ('1000000000c40017','1000000000c40016','100000000001000b'),
+        '1000000000c4001a': ('1000000000c40019','1000000000010021'),
+    }
+    if quest_id in hunting_routes:
+        chain = hunting_routes[quest_id]
+        assert deps == [chain[0]]
+        assert all(old[a]['deps'] == [b] for a,b in zip(chain,chain[1:]))
+        return [chain[-1]]
+    if quest_id == '10d3507c70d6578b':
+        bone, entrance = '100000000009002a', '1000000000090028'
+        assert deps == [bone] and old[bone]['deps'] == [entrance]
+        return [entrance]
     # Each former prerequisite is another product of the shared ingredient.
     shared_materials = {
         '10d357c9e5a5c073': ('10d3d11ce3353817', '100000000000014a'),
@@ -464,6 +480,32 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertEqual('dynasty:sea_pearl',pearl['result']['item'])
         self.assertEqual({'dynasty:kappa_scale','minecraft:ender_pearl','dynasty:jade'},
                          {i['item'] for i in pearl['ingredients']})
+
+    def test_independent_wild_drops_unlock_at_their_expedition_entrance(self):
+        by_item = {q['cod4_item']: q for q in self.after.values() if q.get('cod4_item')}
+        for entrance, items in [('100000000001000b',('fox_pelt','wolf_fang','python_gall')),
+                                ('1000000000010021',('crab_shell','kappa_scale'))]:
+            for item in items:
+                q = by_item[item]
+                self.assertEqual([entrance],q['deps'])
+                self.assertIn('dynasty:cod4_obtain_'+item, q['tasks'])
+                self.assertEqual(self.before[q['id']]['rewards'], q['rewards'])
+    def test_xuanwu_offering_separates_crafting_from_the_bone_collection(self):
+        entrance, bone, scales, steel, shell, altar = (
+            self.after[key] for key in ('1000000000090028','100000000009002a','10d3507c70d6578b',
+                                        '10d3aa82e14d5fe6','100000000009002b','100000000009002c'))
+        self.assertEqual([entrance['id']], bone['deps'])
+        self.assertEqual([entrance['id']], scales['deps'])
+        self.assertEqual([scales['id']], steel['deps'])
+        self.assertEqual([steel['id']], shell['deps'])
+        self.assertEqual([shell['id']], altar['deps'])
+        self.assertIn('dynasty:ritual_xuanwu', altar['tasks'])
+        recipe=json.loads((story.DATA/'recipes/xuanwu_shell.json').read_bytes())
+        self.assertCountEqual([e['item'] for e in recipe['ingredients']],
+                              ['dynasty:dragon_scale']*2+['dynasty:refined_steel']*2+['dynasty:blueprint'])
+        for page, destination in ((entrance,scales['id']),(bone,'1000000000000195')):
+            self.assertIn(destination, [json.loads(line)['clickEvent']['value']
+                                        for line in page['description'] if line.startswith('{"')])
 
     def test_incenses_and_pills_branch_at_their_shared_material(self):
         pages = {q['cod4_item']:q for q in self.after.values() if q.get('cod4_item')}

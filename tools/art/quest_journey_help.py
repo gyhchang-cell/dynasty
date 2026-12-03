@@ -489,6 +489,10 @@ def simplify(q):
     if target in offering_stands:
         direction, offering = offering_stands[target]
         q['description'].append(f'主手拿一份{offering}，右键龙口祭坛{direction}侧供台的底座。投下后在祭坛旁等小球亮起，这一位的进度记给投放者。')
+    if q['id']=='1000000000090028':
+        q['description'].append(jump('玄武壳 · 从两片龙鳞开始','10d3507c70d6578b'))
+    if q['id']=='100000000009002a':
+        q['description'].append(jump('帝骸骨的用处 · 玄天玉','1000000000000195'))
     if q['id']=='1000000000090032':
         q['unverified_source'] = True
         q['description'].append('四座供台点亮约4.5秒后，中央才可献祭。需另备一枚天命玉；当前整合包尚未确认其生存来源。手上没有玉时可先做其他讨伐。')
