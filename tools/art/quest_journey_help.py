@@ -77,14 +77,14 @@ MATERIAL_SOURCES = {
 # These are the existing Cod4 obtain/craft pages, not new checkmark objectives.
 # Follow the current biome tags, loot, recipes and item-use implementations.
 WILD_HELP = {
- 'fox_pelt':('森林或山地的赤狐', '狐皮×1可换皮革×2；配丝绸和玉可做狐尾坠。'),
- 'wolf_fang':('森林、山地或雪地的灰狼', '狼牙用于破甲矢、壮行酒和灰狼牙饰。普通狼不掉狼牙。'),
- 'python_gall':('森林、山地、沼泽或丛林的巨蟒', '蟒蛇胆用于避毒丹、状元酒和御寒酒。'),
- 'crab_shell':('河流、海洋或沼泽的蟹兵', '蟹甲配铁锭可制精钢，也用于重钢弩矢和蟹将甲饰。'),
- 'kappa_scale':('河流、海洋或沼泽的河童', '河童鳞配末影珍珠、玉制避水珠；配面包、海带可制军粮。'),
- 'sprite_jade':('森林、山地或洞穴的石精', '石精玉粒用于回春丹和聚气丹。'),
- 'lantern_oil':('森林、山地、平原或沙漠夜间的灯笼鬼', '灯油用于安魂香和引路香。寻找敌对灯笼鬼，无须攻击打更人。'),
- 'locust_dust':('沙漠、恶地或热带草原的蝗群', '蝗粉用于淬毒矢、毒烟弹，也有避毒丹配方。'),
+ 'fox_pelt':('red_fox','森林或山地的赤狐', '狐皮×1可换皮革×2；配丝绸和玉可做狐尾坠。'),
+ 'wolf_fang':('gray_wolf','森林、山地或雪地的灰狼', '狼牙用于破甲矢、壮行酒和灰狼牙饰。普通狼不掉狼牙。'),
+ 'python_gall':('giant_python','森林、山地、沼泽或丛林的巨蟒', '蟒蛇胆用于避毒丹、状元酒和御寒酒。'),
+ 'crab_shell':('crab_soldier','河流、海洋或沼泽的蟹兵', '蟹甲配铁锭可制精钢，也用于重钢弩矢和蟹将甲饰。'),
+ 'kappa_scale':('river_imp','河流、海洋或沼泽的河童', '河童鳞配末影珍珠、玉制避水珠；配面包、海带可制军粮。'),
+ 'sprite_jade':('stone_sprite','森林、山地或洞穴的石精', '石精玉粒用于回春丹和聚气丹。'),
+ 'lantern_oil':('lantern_ghost','森林、山地、平原或沙漠夜间的灯笼鬼', '拾入背包后，配木棍和纸做安魂香，配木棍和红石粉做引路香。两种各做一次要两份油。'),
+ 'locust_dust':('locust_swarm','沙漠、恶地或热带草原的蝗群', '蝗粉用于淬毒矢、毒烟弹，也有避毒丹配方。'),
 }
 COD4_OPERATIONS = {
  'qimen_gear':['精钢配方一次做两件机括。一件做连弩，另一件留给重弩升级；练射先用普通箭。',
@@ -175,6 +175,27 @@ def material_route_lines(q):
     return lines
 
 
+def wild_drop_hint(item, table):
+    """Only describe a plain single-item roll that requires a player kill."""
+    entry = {'type': 'minecraft:item', 'name': 'dynasty:' + item}
+    matching = [pool for pool in table['pools'] if
+                any(e.get('name') == entry['name'] for e in pool['entries'])]
+    if len(matching) != 1 or table.get('functions'):
+        raise ValueError(f'Check loot table for {item} before describing its drop')
+    pool = matching[0]
+    chances = [c.get('chance') for c in pool.get('conditions', [])
+               if c.get('condition') == 'minecraft:random_chance']
+    if len(chances) != 1 or not isinstance(chances[0], (float, int)) or not 0 < chances[0] <= 1:
+        raise ValueError(f'Expected one fixed drop chance for {item}')
+    chance = chances[0]
+    killed = {'condition': 'minecraft:killed_by_player'}
+    rolled = {'condition': 'minecraft:random_chance', 'chance': chance}
+    if (pool['entries'] != [entry] or pool.get('rolls') != 1 or pool.get('bonus_rolls', 0)
+            or pool.get('functions') or pool['conditions'] not in ([killed, rolled], [rolled, killed])):
+        raise ValueError(f'Unexpected item, count or condition for {item}')
+    return f'由玩家击败时，有{100 * chance:g}%的基础概率掉落一份。'
+
+
 def cod4_help(q):
     """Keep actual item/craft detection distinct from optional practice/use."""
     item=q.get('cod4_item')
@@ -182,7 +203,10 @@ def cod4_help(q):
     label=display_name('dynasty:'+item)
     references=[s for s in q['description'] if s.startswith('{')]
     if item in WILD_HELP:
-        source,use=WILD_HELP[item]
+        from quest_story import DATA
+        mob, source, use = WILD_HELP[item]
+        loot = json.loads((DATA / 'loot_tables/entities' / (mob + '.json')).read_bytes())
+        hint = wild_drop_hint(item, loot)
         variant = {
             'wolf_fang': 'gray_wolf_fang_charm',
             'crab_shell': 'crab_soldier_shell_charm',
@@ -200,7 +224,7 @@ def cod4_help(q):
             label_key = json.loads(result['nbt']['display']['Name'])['translate']
             extra.append(f'工作台无序合成：{materials} → {LANG[label_key]}×{result["count"]}。')
         q['description']=[f'&e取得{label}×1，放入背包；不收走物品。',
-            f'主世界寻找{source}；击败后有概率掉落。自然指南针只定位群系。',use,*extra,*references]
+            f'主世界寻找{source}。{hint}自然指南针只定位群系。',use,*extra,*references]
         return
     recipes=[s.replace(' + ','＋') for s in q['description'] if '→' in s and '×' in s]
     crafted=item in COD4_CONSUMABLES
@@ -533,6 +557,17 @@ def add_operation_steps(chapters):
             elif quest['target'] == 'dynasty:qilin':
                 quest['description'].append(jump('友善路线 · 祥瑞麒麟', '100000000000016f'))
     equipment = {q['cod4_item']: q for chapter in chapters for q in chapter['quests'] if q.get('cod4_item')}
+    oil = equipment['lantern_oil']
+    incense = equipment['soul_incense']
+    oil['description'].extend([
+        jump('做安魂香 · 祈福与渡口', incense['id']),
+        jump('做引路香 · 找法阵遗迹', equipment['guide_incense']['id'])])
+    incense['description'].extend([
+        jump('持香祈福 · 官道驿站', equipment['wayside_shrine']['id']),
+        jump('请出船夫 · 沙海商旅院', equipment['ghost_market_boat']['id'])])
+    equipment['sprite_jade']['description'].extend([
+        jump('受伤回血 · 回春丹', equipment['regen_pill']['id']),
+        jump('战前蓄怒 · 聚气丹', equipment['qi_pill']['id'])])
     sword_upgrades = {
         q['target']: q for chapter in chapters for q in chapter['quests'] if q.get('evolution_recipe')
     }

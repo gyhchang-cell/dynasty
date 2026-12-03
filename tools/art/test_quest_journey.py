@@ -18,13 +18,16 @@ def migrated_deps(deps, old, quest_id=None):
         previous, entrance = routes[quest_id]
         assert deps == [previous]
         return entrance
-    ordinary_paper = {
+    # Each former prerequisite is another product of the shared ingredient.
+    shared_materials = {
         '10d357c9e5a5c073': ('10d3d11ce3353817', '100000000000014a'),
         '10d3fd8b6ee669cc': ('10d3b67e4d995f2b', '1000000000030300'),
+        '1000000000c40014': ('1000000000c40013', '1000000000c4001c'),
+        '1000000000c4000f': ('1000000000c4000e', '1000000000c4001b'),
     }
-    if quest_id in ordinary_paper:
-        rubbing, shared = ordinary_paper[quest_id]
-        assert deps == [rubbing] and old[rubbing]['deps'] == [shared]
+    if quest_id in shared_materials:
+        previous, shared = shared_materials[quest_id]
+        assert deps == [previous] and old[previous]['deps'] == [shared]
         return [shared]
     out=[]
     for dep in deps:
@@ -447,9 +450,12 @@ class QuestJourneyTest(unittest.TestCase):
             text=' '.join(s for s in q['description'] if not s.startswith('{'))
             loot=json.loads((story.ROOT/'src/main/resources/data/dynasty/loot_tables/entities'/f'{enemy}.json').read_text())
             pools=[p for p in loot['pools'] if any(e.get('name')=='dynasty:'+item for e in p['entries'])]
-            self.assertTrue(pools,item)
-            self.assertTrue(all(any(c['condition']=='minecraft:killed_by_player' for c in p['conditions']) for p in pools))
-            self.assertIn('击败后有概率掉落',text);self.assertIn(use,text)
+            pool, = pools
+            self.assertEqual(1, pool['rolls'])
+            self.assertEqual([{'type':'minecraft:item', 'name':'dynasty:'+item}], pool['entries'])
+            self.assertCountEqual([{'condition':'minecraft:killed_by_player'},
+                                   {'condition':'minecraft:random_chance','chance':0.55}], pool['conditions'])
+            self.assertIn('有55%的基础概率掉落一份',text);self.assertIn(use,text)
             self.assertIn('×1',text);self.assertNotIn('背包持有即可',text)
             self.assertNotRegex(text,'下一步|下一站|继续前往|沿河继续|去哪里|如何完成|采回来做什么')
             self.assertLess(len(text),180,item)
@@ -458,6 +464,22 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertEqual('dynasty:sea_pearl',pearl['result']['item'])
         self.assertEqual({'dynasty:kappa_scale','minecraft:ender_pearl','dynasty:jade'},
                          {i['item'] for i in pearl['ingredients']})
+
+    def test_incenses_and_pills_branch_at_their_shared_material(self):
+        pages = {q['cod4_item']:q for q in self.after.values() if q.get('cod4_item')}
+        def destinations(page):
+            return {json.loads(line)['clickEvent']['value'] for line in page['description'] if line.startswith('{"')}
+        for base, products in [('lantern_oil', ('soul_incense', 'guide_incense')),
+                               ('sprite_jade', ('regen_pill', 'qi_pill'))]:
+            for item in products:
+                page = pages[item]
+                self.assertEqual([pages[base]['id']], page['deps'])
+                self.assertIn(page['id'], destinations(pages[base]))
+                self.assertIn('dynasty:cod4_obtain_'+item, page['tasks'])
+        for item in ('wayside_shrine', 'ghost_market_boat'):
+            site = pages[item]
+            self.assertIn(site['id'], destinations(pages['soul_incense']))
+            self.assertIn(pages['soul_incense']['id'], site['deps'])
 
     def test_mechanical_weapon_pages_explain_charge_dual_hand_and_tether_controls(self):
         terms={

@@ -8,7 +8,7 @@ import re
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from quest_journey_help import display_name
+from quest_journey_help import WILD_HELP, display_name, wild_drop_hint
 from quest_snbt import list_compounds
 from quest_story import encode, ingredient
 
@@ -128,6 +128,16 @@ def build():
 
     with ZipFile(ROOT / "modpack/mods/dynasty-1.4.0.jar") as installed:
         equations, recipes = displayed_recipes(metadata, installed)
+        wild_pages = {q["cod4_item"]: q for chapter in metadata for q in chapter["quests"]
+                      if q.get("cod4_item") in WILD_HELP}
+        if wild_pages.keys() != WILD_HELP.keys():
+            raise ValueError("Wild material guide is missing a quest")
+        for item, (mob, _, _) in WILD_HELP.items():
+            path = f"data/dynasty/loot_tables/entities/{mob}.json"
+            hint = wild_drop_hint(item, json.loads(installed.read(path)))
+            if not any(hint in re.sub(r"&[0-9a-fk-or]", "", line) for line in wild_pages[item]["description"]):
+                raise ValueError(f"Quest drop hint differs from installed loot for {item}")
+            required.add(path)
         required.update(recipes)
         installed_resources = {path: installed.read(path) for path in required}
 

@@ -27,6 +27,10 @@ python3 -B tools/cod4/program-release-regression/audit_army_reusable_custody.py
 python3 -B tools/cod4/program-release-regression/run_army_lifecycle_order.py
 python3 -B tools/cod4/program-release-regression/run_army_roster_repair.py
 python3 -B tools/cod4/program-release-regression/run_army_roster_recovery.py
+python3 -B tools/cod4/program-release-regression/audit_army_roster_archives.py
+python3 -B tools/cod4/program-release-regression/audit_army_carrier_travel_callbacks.py
+python3 -B tools/cod4/program-release-regression/run_army_recall_storage_edges.py
+python3 -B tools/cod4/program-release-regression/run_army_recall_save_pairs.py
 python3 -B tools/cod4/program-release-regression/run_army_split_save.py
 ```
 
@@ -46,6 +50,7 @@ python3 -B tools/cod4/program-release-regression/run_army_split_save.py
 - The army custody comparison reuses prior pinned evidence and runs the shipped pending-reward codec and inventory transfer instructions. It checks wrong, dead and spectator recipients before replaying a tagged remainder for a replacement player with the same UUID.
 - The army lifecycle fixture runs the shipped server END handler, logout storage request, selected player NBT read/write instructions, and the cross-dimension callback order. It compares separated deaths, relogin and respawn, duplicate settlement, and a later encounter with the same boss type. Disk I/O, packet transport, and world mutations are modeled.
 - The roster repair fixture exercises the issued desk, silver payment, trinket scan cache and first deployment after loading the paid player tag. Use `--case deploy` to isolate the menu/reload/deploy sequence. The recovery fixture checks separately restored carrier and player states, rollback after a refused second spawn, clone ownership, malformed saved rosters and archived GameTest evidence.
+- The recall follow-up reads frozen player/entity records and checks direct dimension listeners. It starts with a native Survival purchase recording and exercises the Forge End-portal and recall methods with controlled admission and visibility. The save-pair fixture supports `--pair only_world_updated` to isolate the carrier-removal save paired with the older player roster.
 - The split-save fixture pairs before/after player and world-event reward tags across a complete or partial insert. `--probe partial --pair world_after` isolates one pairing. The complete run also checks same-tag ownership ambiguity, a two-owner mixed snapshot, a full-inventory reconnect and integrated-host tag selection. `--historical` checks the archived WorldEvent GameTest class and native batch log.
 
 Each command writes JSON to standard output and checks the pinned release inputs. The Mercury and T36 runners support `--strict` to fail on a known defect as well. The checks run without a game JVM, save, launcher or marker.
