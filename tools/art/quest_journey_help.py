@@ -392,8 +392,10 @@ def simplify(q):
             for i,s in enumerate(refs):
                 link=json.loads(s)
                 if '青龙' in link.get('text',''):
-                    link['text']='《四象试炼与讨伐》 · 青龙供台'
+                    link['text']='去东海寻龙鳞 · 远行准备'
                     refs[i]=json.dumps(link,ensure_ascii=False)
+            details+='已有材料可直接备贡。青龙、玄武用龙鳞，白虎用龙晶，朱雀用凤凰羽。'
+            refs.insert(0,jump('《四象试炼与讨伐》 · 用现有龙鳞备贡','100000000009000c'))
         q['description']=['&e'+goal,details,*refs,
             f'{{image:{ASSET}compasses.png width:220 height:110 align:center fit:true}}']
     if target=='dynasty:dynasty_potion':

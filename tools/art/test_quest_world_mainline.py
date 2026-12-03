@@ -35,10 +35,14 @@ class WorldMainlineTest(unittest.TestCase):
         dragon=code(1,0xA0005)
         for i in (10,20,30,40):
             self.assertEqual([dragon],rows[code(1,0x90000+i)]['deps'])
-        for i in (10,20,40):
-            self.assertEqual([code(1,0x90000+i)],rows[code(1,0x90000+i+2)]['deps'])
-        # Phoenix is not required in chapters 01-08; keep its real kill objective.
-        self.assertEqual([code(1,0x9001F)],rows[code(1,0x90020)]['deps'])
+        for i in (12,22,32,43):
+            q=rows[code(1,0x90000+i)]
+            self.assertEqual([dragon],q['deps'])
+            self.assertEqual('[]',q['rewards'])
+        for i in (11,21,31,41):
+            hunt=rows[code(1,0x90000+i)]
+            self.assertEqual('kill',hunt['kind'])
+            self.assertEqual([code(1,0x90000+i-1)],hunt['deps'])
         for i in (14,24,34,44,51):
             self.assertTrue(rows[code(1,0x90000+i)]['target'].startswith('dynasty:ritual_'))
 

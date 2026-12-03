@@ -63,10 +63,17 @@ def migrated_deps(deps, old, quest_id=None):
         assert deps == [chain[0]]
         assert all(old[a]['deps'] == [b] for a,b in zip(chain,chain[1:]))
         return [chain[-1]]
-    if quest_id == '10d3507c70d6578b':
-        bone, entrance = '100000000009002a', '1000000000090028'
-        assert deps == [bone] and old[bone]['deps'] == [entrance]
-        return [entrance]
+    sanctuary='10000000000a0005'
+    offering_routes={
+        '100000000009000c': ('100000000009000a', sanctuary),
+        '1000000000090016': ('1000000000090014', sanctuary),
+        '1000000000090020': ('100000000009001f', '100000000009001e', sanctuary),
+        '10d3507c70d6578b': ('100000000009002a', '1000000000090028', sanctuary),
+    }
+    if quest_id in offering_routes:
+        route=offering_routes[quest_id]
+        assert deps==[route[0]] and all(old[a]['deps']==[b] for a,b in zip(route,route[1:]))
+        return [sanctuary]
     # Each former prerequisite is another product of the shared ingredient.
     shared_materials = {
         '10d357c9e5a5c073': ('10d3d11ce3353817', '100000000000014a'),
@@ -537,7 +544,7 @@ class QuestJourneyTest(unittest.TestCase):
             self.after[key] for key in ('1000000000090028','100000000009002a','10d3507c70d6578b',
                                         '10d3aa82e14d5fe6','100000000009002b','100000000009002c'))
         self.assertEqual([entrance['id']], bone['deps'])
-        self.assertEqual([entrance['id']], scales['deps'])
+        self.assertEqual(['10000000000a0005'], scales['deps'])
         self.assertEqual([scales['id']], steel['deps'])
         self.assertEqual([steel['id']], shell['deps'])
         self.assertEqual([shell['id']], altar['deps'])
@@ -982,6 +989,26 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertEqual(jade['target'], 'dynasty:tianming_jade')
         self.assertTrue(jade['unverified_source'])
         self.assertIn('生存来源', ' '.join(jade['description']))
+
+    def test_matching_embedded_cores_share_a_check_but_changed_bytes_are_revalidated(self):
+        from hashlib import sha256
+        from io import BytesIO
+        from zipfile import ZipFile, ZipInfo
+        from package_quest_chapters import verify_core_resources
+
+        expected={'recipe.json':sha256(b'old').hexdigest()}
+        checked=set()
+        for contents in (b'old', b'old', b'new'):
+            core=BytesIO()
+            with ZipFile(core,'w') as jar:
+                jar.writestr(ZipInfo('recipe.json'),contents)
+            core.seek(0)
+            if contents==b'new':
+                with self.assertRaisesRegex(ValueError,'recipe.json'):
+                    verify_core_resources(core,expected,checked,'test pack')
+            else:
+                verify_core_resources(core,expected,checked,'test pack')
+            self.assertEqual(1,len(checked))
 
     def test_ritual_party_and_chest_follow_the_existing_encounter(self):
         arena = self.after['1000000000090034']

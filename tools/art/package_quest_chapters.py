@@ -159,8 +159,9 @@ def build():
                          'data/dynasty/recipes/recover_tiger_tally.json', 'com/dynasty/army/ArmySupport.class',
                          'com/dynasty/army/ArmyMenu.class', 'com/dynasty/army/ArmyRoster.class',
                          'com/dynasty/army/ArmyEncounters.class', 'com/dynasty/army/ArmyRosterScreen.class', FORMATION_GOAL})
-        installed_resources = {path: installed.read(path) for path in required}
+        installed_resources = {path: hashlib.sha256(installed.read(path)).hexdigest() for path in required}
 
+    checked_cores = set()
     for name in CARRIERS:
         with ZipFile(ROOT / "dist" / name) as carrier:
             prefix = f"overrides/{CHAPTERS}/"
@@ -170,16 +171,8 @@ def build():
             for path in payload:
                 if saved_objectives(carrier.read("overrides/" + path)) != objectives[path]:
                     raise ValueError(f"Saved objectives or rewards differ in {name} / {path}")
-            with ZipFile(BytesIO(carrier.read("overrides/mods/dynasty-1.4.0.jar"))) as mod:
-                for path, expected in installed_resources.items():
-                    actual = mod.read(path)
-                    if actual == expected:
-                        continue
-                    if path == FORMATION_GOAL:
-                        pair = {hashlib.sha256(data).hexdigest() for data in (actual, expected)}
-                        if pair == REVIEWED_FORMATION_GOALS:
-                            continue
-                    raise ValueError(f"Quest resource differs in {name} / {path}")
+            with carrier.open("overrides/mods/dynasty-1.4.0.jar") as core:
+                verify_core_resources(core, installed_resources, checked_cores, name)
 
     out = BytesIO()
     with ZipFile(out, "w") as archive:
@@ -202,6 +195,25 @@ def build():
             finally:
                 temporary.unlink(missing_ok=True)
     print(f"{len(payload)} chapters, {sum(map(len, objectives.values()))} quests, {len(required)} resources including {len(recipes)} recipes for {equations} equations, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}")
+
+
+def verify_core_resources(core, expected, checked, name):
+    checksum = hashlib.file_digest(core, "sha256").hexdigest()
+    if checksum in checked:
+        return
+    core.seek(0)
+    with ZipFile(core) as mod:
+        # Sequential member access avoids repeatedly inflating the outer ZIP from the start.
+        members = sorted((mod.getinfo(path) for path in expected), key=lambda entry: entry.header_offset)
+        for entry in members:
+            with mod.open(entry) as source:
+                actual = hashlib.file_digest(source, "sha256").hexdigest()
+            path = entry.filename
+            if actual != expected[path]:
+                if path == FORMATION_GOAL and {actual, expected[path]} == REVIEWED_FORMATION_GOALS:
+                    continue
+                raise ValueError(f"Quest resource differs in {name} / {path}")
+    checked.add(checksum)
 
 
 if __name__ == "__main__":

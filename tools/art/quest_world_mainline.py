@@ -74,14 +74,13 @@ def add_world_mainline(chapters):
     # Preserve old boss tasks/rewards as optional records. The main spine already
     # proves those kills: requiring their second counter would force repeat fights.
     byid={q['id']:q for q in ascent['quests']}
-    for q in ascent['quests']:
-        if q['id'] in {code(1,0x90000+i) for i in (10,20,30,40)}:
-            q['deps']=[dragon['id']]
-            q['world_story_gate']=dragon['id']
-    for base in (10,20,40):
-        byid[code(1,0x90000+base+2)]['deps']=[code(1,0x90000+base)]
-    # Xuanwu shell uses scales, steel and a blueprint. The bone stays an optional find.
-    byid[code(1,0x9002b)]['deps']=[code(1,0x90028)]
+    # The four stands consume crafted offerings at the sanctuary. Players can
+    # bring materials from chests, mining, previous hunts or another team member.
+    for i in (10,12,20,22,30,32,40,43):
+        q=byid[code(1,0x90000+i)]
+        q['deps']=[dragon['id']]
+        q['world_story_gate']=dragon['id']
+    byid[code(1,0x9002a)]['deps']=[code(1,0x90028)]
     for i in (0,1,2,3,11,21,41):
         q=byid[code(1,0x90000+i)]
         q['subtitle']='保留旧记录 · 不要求为终章再战'
