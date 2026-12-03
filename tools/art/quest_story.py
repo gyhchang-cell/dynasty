@@ -615,6 +615,24 @@ def encode(chapter):
         '\tsubtitle: '+quote([chapter["goal"]])+'\n\ttitle: '+quote(chapter["title"])+'\n}\n')
 
 
+def survival_source_report(chapters):
+    quests = [q for chapter in chapters for q in chapter["quests"]]
+    # Chapter 09 continues the main story after the original eight-chapter spine.
+    final, = (q for q in quests if q["kind"] == "kill" and q["target"] == "dynasty:zhenyuan_sovereign")
+    prerequisites = {q["id"]: q["deps"] for q in quests}
+    required = set()
+    pending = [final["id"]]
+    while pending:
+        current = pending.pop()
+        if current not in required:
+            required.add(current)
+            pending.extend(prerequisites[current])
+    unresolved = {q["target"] for q in quests if q.get("unverified_source")}
+    required_items = {q["target"] for q in quests if q["id"] in required}
+    return {"required_unverified": sorted(unresolved & required_items),
+            "optional_unverified": sorted(unresolved - required_items)}
+
+
 def build(defaults):
     chapters = build_book()
     files = {c["file"]+".snbt":encode(c) for c in chapters}
@@ -633,9 +651,10 @@ def build(defaults):
     (OUT/"data.snbt").write_text(defaults)
     DOC.mkdir(parents=True,exist_ok=True)
     (DOC/"book.json").write_text(json.dumps(chapters,ensure_ascii=False,indent=2)+'\n')
-    unresolved = [q["target"] for c in chapters for q in c["quests"] if q.get("unverified_source")]
-    (DOC/"source-audit.json").write_text(json.dumps({"optional_unverified":unresolved},ensure_ascii=False,indent=2)+'\n')
-    print(f'Quest remaster: {len(chapters)} chapters / {sum(len(c["quests"]) for c in chapters)} nodes; 488 legacy IDs preserved; {len(unresolved)} optional sources need follow-up.')
+    sources = survival_source_report(chapters)
+    (DOC/"source-audit.json").write_text(json.dumps(sources,ensure_ascii=False,indent=2)+'\n')
+    print(f'Quest remaster: {len(chapters)} chapters / {sum(len(c["quests"]) for c in chapters)} nodes; '
+          f'{len(sources["required_unverified"])} required and {len(sources["optional_unverified"])} optional item sources need follow-up.')
 
 
 if __name__ == "__main__":

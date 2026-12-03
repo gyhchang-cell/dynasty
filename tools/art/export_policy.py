@@ -1,6 +1,7 @@
 """Keep workshop tools and retired HUD integrations out of release packs."""
 from pathlib import Path
 import tomllib
+from zipfile import BadZipFile, ZipFile
 
 WORKSHOP_PREFIXES = ('worldedit-', 'prefab-', 'dynasty-playtest-helper', 'dynasty-audit-', 'dynasty-quest-qa')
 # Old branch checkouts can restore this retired jar. Keep the local file, but
@@ -30,6 +31,34 @@ def load_mod_descriptor(jar):
     if entries != 1:
         raise ValueError('JAR 含有重复的 META-INF/mods.toml')
     return tomllib.loads(jar.read(member).decode('utf-8'))
+
+
+DYNASTY_ID = 'dynasty'
+QA_ID = 'dynastyaudit'
+
+
+def forge_ids(path):
+    try:
+        with ZipFile(path) as jar:
+            return {mod['modId'] for mod in load_mod_descriptor(jar).get('mods', [])}
+    except (OSError, BadZipFile, ValueError, KeyError, TypeError) as error:
+        raise ValueError(f'无法读取模组声明 {path}: {error}') from error
+
+
+def mod_sources(core, staged):
+    if not core.is_file() or forge_ids(core) != {DYNASTY_ID}:
+        raise ValueError(f'当前构建产物须声明唯一的 Dynasty 模组 ID：{core}')
+    if not staged.is_dir():
+        raise ValueError(f'缺少整合包依赖目录：{staged}')
+    selected = {core.name: (core, {DYNASTY_ID})}
+    for path in sorted(staged.iterdir()):
+        if not path.is_file() or not runtime_jar(path.name) or path.name.casefold() == core.name.casefold():
+            continue
+        ids = forge_ids(path)
+        if ids & {DYNASTY_ID, QA_ID}:
+            continue
+        selected[path.name] = (path, ids)
+    return selected
 
 
 def select_core_jar(root, version, core_jar=None):

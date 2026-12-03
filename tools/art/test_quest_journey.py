@@ -832,6 +832,17 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertIn('《四象试炼与讨伐》',' '.join(q['description']))
         self.assertNotIn('第 09 章',' '.join(q['description']))
 
+    def test_sanctuary_links_to_all_four_open_preparations_and_identifies_final_cost(self):
+        sanctuary = self.after['10000000000a0005']
+        links = [json.loads(line)['clickEvent']['value'] for line in sanctuary['description']
+                 if line.startswith('{"')]
+        for destination in ('100000000009000c', '1000000000090016', '1000000000090020', '10d3507c70d6578b'):
+            self.assertIn(destination, links)
+            self.assertEqual([sanctuary['id']], self.after[destination]['deps'])
+        self.assertIn('一枚天命玉', ''.join(sanctuary['description']))
+        self.assertEqual({'required_unverified': ['dynasty:tianming_jade'],
+                          'optional_unverified': ['dynasty:dynasty_potion']}, story.survival_source_report(self.book))
+
     def test_wind_main_uses_normal_recipe_and_preserves_optional_event_detector(self):
         q=self.after['1000000000010026'];text=' '.join(q['description'])
         self.assertIn('普通羽毛×2',text);self.assertIn('丝绸×1',text)

@@ -46,6 +46,24 @@ class CompletePackTest(unittest.TestCase):
             jar.writestr('META-INF/mods.toml',
                          '[[mods]]\nmodId="' + mod_id + '"\nversion="1.0"\n' + extra)
 
+    def test_play_archives_share_the_instance_filters_for_qa_and_source_jars(self):
+        staged = self.root / 'modpack/mods'
+        excluded = {'inspection-helper.jar': 'dynastyaudit', 'another-core.jar': 'dynasty',
+                    'ftb-quests-forge-2001.4.22-sources.jar': 'sources',
+                    'reference-javadoc.jar': 'docs'}
+        for name, mod_id in excluded.items():
+            self.jar(staged / name, mod_id)
+        self.jar(staged / 'quest-addon.jar', 'questaddon')
+        export(self.root)
+        archives = list((self.root / 'dist').glob('dynasty-*'))
+        self.assertEqual(3, len(archives))
+        for path in archives:
+            with self.subTest(archive=path.name), zipfile.ZipFile(path) as pack:
+                names = {Path(member).name for member in pack.namelist() if member.endswith('.jar')}
+                self.assertTrue(names.isdisjoint(excluded))
+                self.assertIn('quest-addon.jar', names)
+                self.assertIn(self.core.name, names)
+
     def test_stage_and_full_pack_select_the_same_build_archive(self):
         isolated = self.root / 'isolated build/libs' / self.core.name
         isolated.parent.mkdir(parents=True)

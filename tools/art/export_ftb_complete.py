@@ -15,7 +15,7 @@ import shutil
 import tempfile
 import zipfile
 
-from export_policy import release_config, release_mod, select_core_jar
+from export_policy import mod_sources, release_config, runtime_jar, select_core_jar
 from verify_modpack import check
 
 REQUIRED = (
@@ -158,13 +158,15 @@ def export(root, mrpack_only=False, core_jar=None):
         if 'size' in record and path.stat().st_size != record['size']:
             raise ValueError('依赖大小不匹配: ' + name)
     for path in mods.glob('*.jar'):
-        if path.name.startswith(PREFIXES) and path.name not in REQUIRED:
+        if runtime_jar(path.name) and path.name.startswith(PREFIXES) and path.name not in REQUIRED:
             raise ValueError('检测到重复/非锁定版本，请先移出 modpack/mods: ' + path.name)
 
-    sources = {'mods/' + own.name: own}
-    for path in sorted(mods.glob('*.jar')):
-        if release_mod(path.name) and not path.name.startswith('dynasty-'):
-            sources['mods/' + path.name] = path
+    selected = mod_sources(own, mods)
+    missing = set(REQUIRED).difference(selected)
+    if missing:
+        raise ValueError('任务系统依赖不属于普通游玩模组：' + ', '.join(sorted(missing)))
+    sources = {'mods/' + name: path for name, (path, _) in selected.items()
+               if name == own.name or not name.startswith('dynasty-')}
     config = root / 'modpack/config'
     quests = config / 'ftbquests/quests'
     for name in ('data.snbt', 'chapter_groups.snbt'):

@@ -394,8 +394,12 @@ def simplify(q):
                 if '青龙' in link.get('text',''):
                     link['text']='去东海寻龙鳞 · 远行准备'
                     refs[i]=json.dumps(link,ensure_ascii=False)
-            details+='已有材料可直接备贡。青龙、玄武用龙鳞，白虎用龙晶，朱雀用凤凰羽。'
-            refs.insert(0,jump('《四象试炼与讨伐》 · 用现有龙鳞备贡','100000000009000c'))
+            details+='在《四象试炼与讨伐》选一座供台备贡。四座归位后，中央还要消耗一枚天命玉。它的生存来源尚未确认。'
+            refs[:0]=[jump(label,destination) for label,destination in (
+                ('青龙 · 用龙鳞备贡','100000000009000c'),
+                ('白虎 · 用龙晶备贡','1000000000090016'),
+                ('朱雀 · 用凤凰羽备贡','1000000000090020'),
+                ('玄武 · 用龙鳞和精钢备贡','10d3507c70d6578b'))]
         q['description']=['&e'+goal,details,*refs,
             f'{{image:{ASSET}compasses.png width:220 height:110 align:center fit:true}}']
     if target=='dynasty:dynasty_potion':
