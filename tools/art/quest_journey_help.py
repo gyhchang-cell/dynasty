@@ -561,6 +561,15 @@ def add_operation_steps(chapters):
             elif quest['target'] == 'dynasty:qilin':
                 quest['description'].append(jump('友善路线 · 祥瑞麒麟', '100000000000016f'))
     equipment = {q['cod4_item']: q for chapter in chapters for q in chapter['quests'] if q.get('cod4_item')}
+    minister = next(q for chapter in chapters for q in chapter['quests'] if q['id'] == '1000000000000137')
+    minister['description'].extend([
+        '官阶或守势达到三阶后，潜行并用主手右键大臣。放入铜钱，从交易结果格取走一件。',
+        '机括、钢索每件8枚，绳镖、飞爪每件48枚，流星锤、鸳鸯钺每件64枚。每种货每人限买8件，下个游戏日重新交易可补货。',
+        jump('铜钱从哪里来', '1000000000000012')])
+    for price, goods in ((8, ('qimen_gear', 'qimen_cable')), (48, ('rope_dart', 'flying_claw')),
+                         (64, ('meteor_hammer', 'mandarin_duck_axe'))):
+        for item in goods:
+            equipment[item]['description'].append(jump(f'大臣处另购 · {price}枚铜钱', minister['id']))
     oil = equipment['lantern_oil']
     incense = equipment['soul_incense']
     oil['description'].extend([
@@ -581,6 +590,11 @@ def add_operation_steps(chapters):
             quest['description'].append(jump('锻造路线 · ' + upgrade['title'], upgrade['id']))
     wheel = equipment['broken_waterwheel']
     cable = equipment['qimen_cable']
+    workshop_materials = {q['target']: q for chapter in chapters for q in chapter['quests']
+                          if q['role'] == 'main' and q['target'] in ('dynasty:refined_steel', 'dynasty:dragon_crystal')}
+    steel = workshop_materials['dynasty:refined_steel']
+    steel['description'].append(jump('精钢配线 · 做钢索', cable['id']))
+    cable['description'].append(jump('精钢从哪里来', steel['id']))
     wheel['description'].append(jump('出发前备料 · 奇门钢索', cable['id']))
     cable['description'].append(jump('钢索用途 · 修复林间药庐水车', wheel['id']))
     supplies = next(q for chapter in chapters for q in chapter['quests'] if q['id'] == '1000000000072011')
@@ -615,6 +629,8 @@ def add_operation_steps(chapters):
     for bow, ammo in [('repeating_crossbow', 'repeating_bolt'), ('siege_crossbow', 'heavy_bolt')]:
         equipment[bow]['description'].append(jump('可选专用弹 · ' + display_name('dynasty:' + ammo), equipment[ammo]['id']))
         equipment[ammo]['description'].append(jump('装填与射击 · ' + display_name('dynasty:' + bow), equipment[bow]['id']))
+    for item in ('siege_crossbow', 'meteor_hammer'):
+        equipment[item]['description'].append(jump('寻找龙晶矿', workshop_materials['dynasty:dragon_crystal']['id']))
     gear['description'].append(jump('先做连弩', equipment['repeating_crossbow']['id']))
     equipment['repeating_crossbow']['description'].append(jump('升级重弩', equipment['siege_crossbow']['id']))
     for supply, material in [('army_ration', 'kappa_scale'), ('antidote_pill', 'locust_dust')]:

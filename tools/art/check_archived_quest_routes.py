@@ -1,6 +1,6 @@
 """Read saved FTB team progress from the private COD4 QA worlds without loading a world."""
 from argparse import ArgumentParser
-from collections import Counter
+from collections import Counter, deque
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -24,12 +24,25 @@ def pages(book):
     return result
 
 
-def simple_parent(quest):
-    deps = quest['deps']
-    if (len(deps) != 1 or quest.get('min_required_dependencies', 0)
-            or quest.get('dependency_requirement', 'all_completed') != 'all_completed'):
-        raise ValueError(f"Expected a single mandatory parent for {quest['id']}")
-    return deps[0]
+def requires_all(quest):
+    return (not quest.get('min_required_dependencies', 0)
+            and quest.get('dependency_requirement', 'all_completed') == 'all_completed')
+
+
+def previous_required_route(book, previous, entrance):
+    queue = deque([[parent] for parent in previous['deps']])
+    visited = {previous['id']}
+    while queue:
+        path = queue.popleft()
+        key = path[-1]
+        if key in visited:
+            continue
+        visited.add(key)
+        if key == entrance:
+            return path
+        if requires_all(book[key]):
+            queue.extend(path + [parent] for parent in book[key]['deps'])
+    raise ValueError(f"{entrance} was not a mandatory prerequisite of {previous['id']}")
 
 
 def compare_books(before, after):
@@ -42,16 +55,12 @@ def compare_books(before, after):
             raise ValueError(f'Saved detector or reward differs for {key}')
         if previous['deps'] == current['deps']:
             continue
-        entrance = simple_parent(current)
-        route = [simple_parent(previous)]
-        while route[-1] != entrance:
-            parent = simple_parent(before[route[-1]])
-            if parent in route:
-                raise ValueError(f'Cycle in old route for {key}')
-            route.append(parent)
+        if not (requires_all(current) and requires_all(previous) and current['deps']):
+            raise ValueError(f'Review dependency mode or empty entrance for {key}')
+        routes = [previous_required_route(before, previous, entrance) for entrance in current['deps']]
         if current['rewards'] != '[]':
             raise ValueError(f'Review reward eligibility on widened route {key}')
-        changes[key] = route
+        changes[key] = routes[0] if len(routes) == 1 else dict(zip(current['deps'], routes))
     return changes
 
 

@@ -94,6 +94,32 @@ class ChenshaQuestTest(unittest.TestCase):
                         other = bolt if item == bow else bow
                         self.assertIn(pages[other]['id'], [l['clickEvent']['value'] for l in links])
 
+    def test_workshop_navigation_reaches_steel_and_dragon_crystal_sources(self):
+        by_item = {q['cod4_item']: q for q in self.quests.values() if q.get('cod4_item')}
+        materials = {q['target']: q for q in self.quests.values() if q['role'] == 'main'}
+        steel, crystal = [materials['dynasty:' + name] for name in ('refined_steel','dragon_crystal')]
+        cable = by_item['qimen_cable']
+        for page, target in ((steel, cable), (cable, steel), (by_item['siege_crossbow'], crystal),
+                             (by_item['meteor_hammer'], crystal)):
+            links = [json.loads(s)['clickEvent']['value'] for s in page['description'] if s.startswith('{"')]
+            self.assertIn(target['id'], links)
+
+    def test_optional_minister_shop_links_match_the_registered_offers(self):
+        source = (ROOT / 'src/main/java/com/dynasty/expansion/ProgressionMerchant.java').read_text()
+        gated = source.split('DynastySchoolProgression.rank(player,"guard")>=3)', 1)[1].split('}', 1)[0]
+        prices = dict(re.findall(r'offer\("([a-z_]+)",(\d+)\)', gated))
+        minister = self.quests['1000000000000137']
+        observed = {}
+        for quest in self.quests.values():
+            links = [json.loads(s) for s in quest['description'] if s.startswith('{"')]
+            for link in links:
+                if link['text'].startswith('大臣处另购'):
+                    self.assertEqual(link['clickEvent']['value'], minister['id'])
+                    self.assertNotIn(minister['id'], quest['deps'])
+                    observed[quest['cod4_item']] = re.search(r'(\d+)枚铜钱', link['text'])[1]
+        self.assertEqual(prices, observed)
+        self.assertIn('用主手右键大臣', re.sub(r'&[0-9a-fklmnor]', '', ''.join(minister['description'])))
+
     def test_named_recipe_results_are_shown_on_their_ingredient_pages(self):
         ordinary = quest_story.recipe_index()
         for material, variant in [('wolf_fang', 'gray_wolf_fang_charm'),

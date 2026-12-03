@@ -18,6 +18,18 @@ def migrated_deps(deps, old, quest_id=None):
         previous, entrance = routes[quest_id]
         assert deps == [previous]
         return entrance
+    gear, cable, dart = ('1000000000c40002', '1000000000c40001', '1000000000c40005')
+    steel, crystal = '1000000000000006', '100000000000018e'
+    workshop = {
+        cable: ([gear], [steel]),
+        '1000000000c40003': ([cable], [gear, cable]),
+        '1000000000c40007': ([dart, crystal], [gear, cable, crystal]),
+    }
+    if quest_id in workshop:
+        previous, materials = workshop[quest_id]
+        assert deps == previous and old[gear]['deps'] == [steel]
+        assert old[dart]['deps'] == [cable] and old[cable]['deps'] == [gear]
+        return materials
     # Independent creature drops share an expedition entrance. Every removed gate
     # must already lead back through exactly this chain in the deployed book.
     hunting_routes = {
@@ -154,11 +166,13 @@ class QuestJourneyTest(unittest.TestCase):
     def test_mechanical_branches_are_visible_below_their_prerequisites(self):
         # Regression: the old packed row made gear arrows pass through arrows
         # and an infusion tutorial, falsely suggesting a shared crafting chain.
-        chain=['1000000000c40002','1000000000c40001','1000000000c40003',
-               '1000000000c40004','1000000000c4000c']
-        for a,b in zip(chain,chain[1:]):
-            self.assertGreater(self.after[b]['y'],self.after[a]['y'])
-            self.assertFalse(self.after[b].get('hide_dependency_lines',False))
+        gear, cable, bow, siege, bolt = [self.after['1000000000c400'+suffix]
+                                         for suffix in ('02','01','03','04','0c')]
+        self.assertEqual(gear['y'], cable['y'])
+        for parent, child in ((gear, bow), (cable, bow), (bow, siege), (siege, bolt)):
+            self.assertIn(parent['id'], child['deps'])
+            self.assertGreater(child['y'], parent['y'])
+            self.assertFalse(child.get('hide_dependency_lines',False))
 
     def test_obscured_prerequisites_keep_their_real_detector_and_click_target(self):
         affected=[q for q in self.after.values() if q.get('journey_obscured_dependencies')]

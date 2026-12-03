@@ -7,6 +7,7 @@ import quest_story as story
 from quest_snbt import list_compounds
 from quest_presentation import icon_stack, task_presentation
 from quest_cod4 import PLAN, SITES
+from check_archived_quest_routes import previous_required_route
 
 class QuestIntegrationTest(unittest.TestCase):
     @classmethod
@@ -76,6 +77,26 @@ class QuestIntegrationTest(unittest.TestCase):
                              ('regen_pill','sprite_jade'),('antidote_pill','python_gall'),
                              ('soul_incense','lantern_oil'),('broken_waterwheel','qimen_cable')]:
             self.assertIn(before,PLAN[after][3])
+
+    def test_workshop_prerequisites_are_present_in_the_crafting_recipe(self):
+        recipes = story.recipe_index()
+        for item in ('qimen_cable', 'repeating_crossbow', 'meteor_hammer'):
+            recipe = next(r for r in recipes['dynasty:' + item] if r['id'] == 'cod4/' + item)
+            ingredients = {key.removeprefix('dynasty:') for key in recipe['ingredients'] if key.startswith('dynasty:')}
+            parents = {key.lstrip('@') for key in PLAN[item][3]}
+            self.assertLessEqual(parents, ingredients)
+        self.assertEqual(['@refined_steel'], PLAN['qimen_cable'][3])
+        self.assertEqual({'qimen_gear', 'qimen_cable', '@dragon_crystal'}, set(PLAN['meteor_hammer'][3]))
+        self.assertEqual({'qimen_gear', 'qimen_cable'}, set(PLAN['repeating_crossbow'][3]))
+
+    def test_optional_choices_are_not_old_mandatory_materials(self):
+        book = {key: {'id': key, 'deps': deps} for key, deps in
+                [('hammer', ['dart', 'crystal']), ('dart', ['cable', 'gear']),
+                 ('crystal', []), ('gear', []), ('cable', [])]}
+        book['dart']['min_required_dependencies'] = 1
+        self.assertEqual(['crystal'], previous_required_route(book, book['hammer'], 'crystal'))
+        with self.assertRaisesRegex(ValueError, 'not a mandatory prerequisite'):
+            previous_required_route(book, book['hammer'], 'gear')
 
     def test_interaction_directions_resolve_to_real_worldgen(self):
         for item,(location,*_) in SITES.items():
