@@ -42,7 +42,7 @@ PLAN = {
  'soul_incense': ('supplies',2,3,['lantern_oil']),
  'guide_incense': ('supplies',6,3,['lantern_oil']),
  'old_weapon_rack': ('encounters',-6,-4,['@naturescompass:naturescompass']),
- 'broken_stele': ('encounters',-3,-4,['old_weapon_rack']),
+ 'broken_stele': ('encounters',-3,-4,['@naturescompass:naturescompass']),
  'puzzle_box': ('encounters',0,-4,['broken_stele']),
  'wayside_tea_stall': ('encounters',3,-4,['puzzle_box']),
  'wayside_shrine': ('encounters',6,-4,['soul_incense']),
@@ -51,9 +51,9 @@ PLAN = {
  'nameless_tomb': ('encounters',0,0,['broken_waterwheel']),
  'mortuary_room': ('encounters',3,0,['nameless_tomb']),
  'sword_scar_wall': ('encounters',6,0,['mortuary_room']),
- 'abandoned_armory': ('encounters',-6,4,['@army_led']),
- 'old_bellows': ('encounters',-3,4,['abandoned_armory']),
- 'ancient_well': ('encounters',0,4,['old_bellows']),
+ 'abandoned_armory': ('encounters',-6,4,['@naturescompass:naturescompass']),
+ 'old_bellows': ('encounters',-3,4,['@naturescompass:naturescompass']),
+ 'ancient_well': ('encounters',0,4,['@minecraft:water_bucket']),
  'ghost_market_boat': ('encounters',3,4,['soul_incense']),
  'battlefield_remnant': ('encounters',6,4,['ghost_market_boat']),
 }
@@ -61,7 +61,7 @@ CHAPTERS = {
  'workshop': ('机巧工坊 · 备料到成器','精钢→机括与钢索→机巧兵器；按所选武器补弹药。', 'refined_steel'),
  'wilds': ('山野采获 · 循迹取材','林地、河岸、矿洞与夜行四路；收获用于下页丹药和弹药。','naturescompass:naturescompass'),
  'supplies': ('行旅补给 · 带上再出发','备军粮和锦囊；把采获制成药、酒与香，再返回主线出行。','naturescompass:naturescompass'),
- 'encounters': ('途中见闻 · 三地行记','上：官道驿站；中：林间药庐；下：沙海商旅院。每行从左到右。','army_led'),
+ 'encounters': ('途中见闻 · 三地行记','上排官道驿站，中排林间药庐，下排沙海商旅院。按手头的材料选地点。','army_led'),
 }
 USE = {
  'qimen_gear':'精钢有了，先做传动件。机括用于连弩、鸳鸯钺和流星锤；再备钢索组装。',

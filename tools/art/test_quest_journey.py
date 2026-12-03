@@ -36,6 +36,12 @@ def migrated_deps(deps, old, quest_id=None):
         '1000000000c4002a': (['1000000000c40020', '1000000000c40013'], '1000000000c40013'),
         '1000000000c40028': (['1000000000c40022', '1000000000c40013'], '1000000000c40013'),
         '1000000000c40025': (['1000000000c40027', '1000000000c40001'], '100000000001000b'),
+        '1000000000c40022': (['1000000000c40023'], '1000000000010021'),
+        '1000000000c40023': (['1000000000c40024'], '100000000001000b'),
+        '10d397f4290d4efe': (['1000000000c40024'], '100000000001000b'),
+        '1000000000c40024': (['1000000000000147'], '100000000001000b'),
+        '1000000000c4002d': (['1000000000c40026'], '100000000001000b'),
+        '10d3da437efb8715': (['1000000000c40026'], '100000000001000b'),
     }
     if quest_id in paid_sites:
         former, entrance = paid_sites[quest_id]
@@ -449,7 +455,8 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertIn('主手拿普通治疗药水右键停尸台',text)
         self.assertIn('满2分钟',text)
 
-    def test_site_material_steps_detect_real_items_without_changing_saved_gates(self):
+    def test_site_material_steps_remain_optional_at_an_existing_entrance(self):
+        from check_archived_quest_routes import previous_required_route
         old={q['id']:q for c in json.loads((journey.DOC/'last-deployed-book.json').read_text()) for q in c['quests']}
         for item,target in [('broken_stele','minecraft:paper'),('nameless_tomb','minecraft:poppy'),('old_bellows','minecraft:charcoal')]:
             q=self.after[journey.ident('site-prep:'+item)]
@@ -458,7 +465,8 @@ class QuestJourneyTest(unittest.TestCase):
             self.assertEqual('[]',q['rewards']);self.assertIn('count: 1L',q['tasks'])
             self.assertIn('consume_items: false',q['tasks'])
             self.assertNotIn(q['id'],site['deps'])
-            self.assertEqual(old[site['id']]['deps'],site['deps'])
+            entrance, = site['deps']
+            self.assertEqual(entrance, previous_required_route(old, old[site['id']], entrance)[-1])
             self.assertEqual(site['deps'],q['deps'])
             self.assertAlmostEqual(site['y'],q['y'])
             self.assertAlmostEqual(1.65,site['x']-q['x'])
