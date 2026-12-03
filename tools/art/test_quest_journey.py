@@ -30,6 +30,10 @@ def migrated_deps(deps, old, quest_id=None):
         assert deps == previous and old[gear]['deps'] == [steel]
         assert old[dart]['deps'] == [cable] and old[cable]['deps'] == [gear]
         return materials
+    if quest_id == '1000000000c4001e':
+        ration, furnace, table = '1000000000c40015', '1000000000010004', '1000000000010001'
+        assert deps == [ration] and old[ration]['deps'] == [furnace]
+        return [table]
     # Independent creature drops share an expedition entrance. Every removed gate
     # must already lead back through exactly this chain in the deployed book.
     hunting_routes = {

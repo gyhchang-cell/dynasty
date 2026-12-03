@@ -120,6 +120,36 @@ class ChenshaQuestTest(unittest.TestCase):
         self.assertEqual(prices, observed)
         self.assertIn('用主手右键大臣', re.sub(r'&[0-9a-fklmnor]', '', ''.join(minister['description'])))
 
+    def test_minister_directions_match_biomes_in_the_packaged_dimensions(self):
+        directions = ''.join(self.quests['1000000000000137']['description'])
+        with zipfile.ZipFile(ROOT / 'modpack/mods/dynasty-1.4.0.jar') as jar:
+            names = json.loads(jar.read('assets/dynasty/lang/zh_cn.json'))
+            for dim, biomes in {'celestial_dynasty': ('celestial_plains', 'jade_forest'),
+                                'dragon_palace': ('dragon_palace_hall',), 'jiuxiao': ('jiuxiao_skyland',)}.items():
+                world = json.loads(jar.read(f'data/dynasty/dimension/{dim}.json'))
+                palette = {r['biome'] for r in world['generator']['biome_source']['biomes']}
+                for biome in biomes:
+                    self.assertIn('dynasty:' + biome, palette)
+                    data = json.loads(jar.read(f'data/dynasty/worldgen/biome/{biome}.json'))
+                    self.assertTrue(any(r['type']=='dynasty:minister' and r['weight']>0 for r in data['spawners']['creature']))
+                    self.assertIn(names['biome.dynasty.' + biome], directions)
+
+    def test_silk_pouch_total_from_string_uses_the_three_packaged_recipes(self):
+        from collections import Counter
+        amounts = Counter({'dynasty:silk_pouch': 1})
+        with zipfile.ZipFile(ROOT / 'modpack/mods/dynasty-1.4.0.jar') as jar:
+            for item in ('silk_pouch', 'silk', 'raw_silk'):
+                recipe = json.loads(jar.read(f'data/dynasty/recipes/{item}.json'))
+                self.assertEqual('dynasty:' + item, recipe['result']['item'])
+                batches, extra = divmod(amounts.pop('dynasty:' + item), recipe['result'].get('count', 1))
+                self.assertEqual(0, extra)
+                for ingredient in recipe['ingredients']:
+                    amounts[ingredient['item']] += batches
+        self.assertEqual({'minecraft:string': 28}, dict(amounts))
+        pouch = self.quests['1000000000c4001e']
+        self.assertEqual(['1000000000010001'], pouch['deps'])
+        self.assertIn('28根', ''.join(pouch['description']))
+
     def test_named_recipe_results_are_shown_on_their_ingredient_pages(self):
         ordinary = quest_story.recipe_index()
         for material, variant in [('wolf_fang', 'gray_wolf_fang_charm'),

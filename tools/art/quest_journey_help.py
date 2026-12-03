@@ -563,6 +563,8 @@ def add_operation_steps(chapters):
     equipment = {q['cod4_item']: q for chapter in chapters for q in chapter['quests'] if q.get('cod4_item')}
     minister = next(q for chapter in chapters for q in chapter['quests'] if q['id'] == '1000000000000137')
     minister['description'].extend([
+        '去天朝平原或玉林寻找大臣。若已到龙宫正殿或九霄仙岛，也可在当地寻找。',
+        jump('前往天朝 · 传送门', '100000000000018a'),
         '官阶或守势达到三阶后，潜行并用主手右键大臣。放入铜钱，从交易结果格取走一件。',
         '机括、钢索每件8枚，绳镖、飞爪每件48枚，流星锤、鸳鸯钺每件64枚。每种货每人限买8件，下个游戏日重新交易可补货。',
         jump('铜钱从哪里来', '1000000000000012')])
@@ -581,6 +583,12 @@ def add_operation_steps(chapters):
     equipment['sprite_jade']['description'].extend([
         jump('受伤回血 · 回春丹', equipment['regen_pill']['id']),
         jump('战前蓄怒 · 聚气丹', equipment['qi_pill']['id'])])
+    silk = next(q for chapter in chapters for q in chapter['quests'] if q['id'] == '100000000000000f')
+    pouch = equipment['silk_pouch']
+    pouch['description'].extend([
+        '从线起步共需28根。用27根做9份生丝，再织成3份丝绸，留最后1根封口。',
+        jump('已有丝绸 · 查看其他来源', silk['id'])])
+    silk['description'].append(jump('三份丝绸做锦囊 · 开饰品槽', pouch['id']))
     sword_upgrades = {
         q['target']: q for chapter in chapters for q in chapter['quests'] if q.get('evolution_recipe')
     }

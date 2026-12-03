@@ -139,6 +139,10 @@ def build():
                 raise ValueError(f"Quest drop hint differs from installed loot for {item}")
             required.add(path)
         required.update(recipes)
+        for biome in ('celestial_plains', 'jade_forest', 'dragon_palace_hall', 'jiuxiao_skyland'):
+            required.add(f'data/dynasty/worldgen/biome/{biome}.json')
+        for dimension in ('celestial_dynasty', 'dragon_palace', 'jiuxiao'):
+            required.add(f'data/dynasty/dimension/{dimension}.json')
         installed_resources = {path: installed.read(path) for path in required}
 
     for name in CARRIERS:
