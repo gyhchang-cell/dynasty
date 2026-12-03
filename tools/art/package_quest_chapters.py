@@ -15,6 +15,13 @@ from quest_story import encode, ingredient
 ROOT = Path(__file__).resolve().parents[2]
 CHAPTERS = Path("config/ftbquests/quests/chapters")
 CARRIERS = ("dynasty-1.4.0-modrinth.mrpack", "dynasty-1.4.0.mrpack", "dynasty-modpack-1.4.0.zip")
+FORMATION_GOAL = 'com/dynasty/entity/ImperialSoldier$FormationGoal.class'
+# Both 1.4.0 implementations read ArmyBanner for path speed (1.28 / 1.15)
+# and ArmyVolley for shot cooldown (34 / 40). Other movement code differs.
+REVIEWED_FORMATION_GOALS = {
+    '9a6211e54c6a79f6e6dd50eaa580d161a89d0e3d1542d7c36caa0dc997235d55',
+    'f1836b13aab227823bf973cd2fcdfd28ca0022c4686a2c04a70322465c5f5503',
+}
 OUTPUT = ROOT / "docs/quests-remaster/王朝任务书-1.4.0.zip"
 RECIPE_TYPES_BY_LABEL = {
     "合成": {"minecraft:crafting_shaped", "minecraft:crafting_shapeless"},
@@ -143,6 +150,10 @@ def build():
             required.add(f'data/dynasty/worldgen/biome/{biome}.json')
         for dimension in ('celestial_dynasty', 'dragon_palace', 'jiuxiao'):
             required.add(f'data/dynasty/dimension/{dimension}.json')
+        required.update({'data/dynasty/recipes/recruitment_desk.json', 'data/dynasty/recipes/tiger_tally.json',
+                         'data/dynasty/recipes/recover_tiger_tally.json', 'com/dynasty/army/ArmySupport.class',
+                         'com/dynasty/army/ArmyMenu.class', 'com/dynasty/army/ArmyRoster.class',
+                         'com/dynasty/army/ArmyEncounters.class', 'com/dynasty/army/ArmyRosterScreen.class', FORMATION_GOAL})
         installed_resources = {path: installed.read(path) for path in required}
 
     for name in CARRIERS:
@@ -156,8 +167,14 @@ def build():
                     raise ValueError(f"Saved objectives or rewards differ in {name} / {path}")
             with ZipFile(BytesIO(carrier.read("overrides/mods/dynasty-1.4.0.jar"))) as mod:
                 for path, expected in installed_resources.items():
-                    if mod.read(path) != expected:
-                        raise ValueError(f"Quest resource differs in {name} / {path}")
+                    actual = mod.read(path)
+                    if actual == expected:
+                        continue
+                    if path == FORMATION_GOAL:
+                        pair = {hashlib.sha256(data).hexdigest() for data in (actual, expected)}
+                        if pair == REVIEWED_FORMATION_GOALS:
+                            continue
+                    raise ValueError(f"Quest resource differs in {name} / {path}")
 
     out = BytesIO()
     with ZipFile(out, "w") as archive:

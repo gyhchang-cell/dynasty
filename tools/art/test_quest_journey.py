@@ -13,6 +13,8 @@ def migrated_deps(deps, old, quest_id=None):
         '1000000000030009': ('10d3a5c20e238e3e', ['1000000000030000']),
         '1000000000030262': ('10d33dba5d37384b', ['1000000000030202']),
         '1000000000030206': ('10d34dd21d0211ed', ['1000000000030200']),
+        '10d392f7190ebe14': ('10d36cb3d9f5936a', []),
+        '10d352cd67095685': ('10d392f7190ebe14', []),
     }
     if quest_id in routes:
         previous, entrance = routes[quest_id]
@@ -279,12 +281,17 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertEqual([bottles[0]['id']],bottles[1]['deps'])
         target_materials=[self.after[journey.ident('target-material:'+key)] for key in ('wheat','hay','redstone')]
         self.assertEqual(['minecraft:wheat','minecraft:hay_block','minecraft:redstone'],[q['target'] for q in target_materials])
-        for i,q in enumerate(target_materials):
-            self.assertEqual([target_materials[i-1]['id']] if i else [],q['deps'])
+        for q in target_materials:
+            self.assertEqual([],q['deps'])
+            self.assertIn('1000000000030208',' '.join(q['description']))
         for q in bottles+target_materials:
             self.assertIn('type: "item"',q['tasks']);self.assertIn('count: 1L',q['tasks'])
             self.assertIn('consume_items: false',q['tasks']);self.assertEqual('[]',q['rewards'])
         target=self.after['1000000000030208'];text=' '.join(target['description'])
+        self.assertEqual(['1000000000030200'],target['deps'])
+        for material in target_materials[1:]:
+            self.assertIn(material['id'],text)
+        self.assertIn(target_materials[0]['id'],' '.join(target_materials[1]['description']))
         self.assertIn('标靶×1',target['title']);self.assertIn('不检测搭建或命中',text)
         self.assertIn('target_recipe.png',text)
         water=self.after[journey.ident('brewing:water')]
@@ -876,6 +883,21 @@ class QuestJourneyTest(unittest.TestCase):
             self.assertTrue(destinations <= links)
             self.assertEqual(self.before[page['id']]['tasks'], page['tasks'])
             self.assertEqual(self.before[page['id']]['deps'], page['deps'])
+
+    def test_army_trinkets_are_optional_and_lead_back_to_actual_deployment(self):
+        muster = self.after['1000000000000147']
+        self.assertIn('advancement: "dynasty:army_led"', muster['tasks'])
+        guides = {'10000000000000fe': '55%', '10000000000000fb': '12%',
+                  '1000000000000101': '寻路归位', '1000000000000104': '34刻'}
+        for key, effect in guides.items():
+            with self.subTest(trinket=key):
+                page = self.after[key]
+                self.assertNotIn(muster['id'], page['deps'])
+                self.assertEqual(self.before[key]['tasks'], page['tasks'])
+                self.assertIn(effect, ''.join(page['description']))
+                links = [json.loads(s)['clickEvent']['value'] for s in page['description'] if s.startswith('{"')]
+                self.assertIn(muster['id'], links)
+        self.assertEqual(['1000000000000146'], muster['deps'])
 
     def test_army_clear_prose_follows_serialized_detector_without_changing_cod6(self):
         from quest_cod6 import QUESTS

@@ -55,11 +55,20 @@ def compare_books(before, after):
             raise ValueError(f'Saved detector or reward differs for {key}')
         if previous['deps'] == current['deps']:
             continue
-        if not (requires_all(current) and requires_all(previous) and current['deps']):
-            raise ValueError(f'Review dependency mode or empty entrance for {key}')
-        routes = [previous_required_route(before, previous, entrance) for entrance in current['deps']]
+        if not (requires_all(current) and requires_all(previous)):
+            raise ValueError(f'Review dependency mode for {key}')
         if current['rewards'] != '[]':
             raise ValueError(f'Review reward eligibility on widened route {key}')
+        if not current['deps']:
+            # Only the optional practice pages may gain direct access. A saved
+            # rewarded route must not become reachable through these helpers.
+            if (current.get('journey_operation') != 'target_material'
+                    or previous.get('journey_operation') != 'target_material'
+                    or any(key in q['deps'] for q in after.values())):
+                raise ValueError(f'Review newly ungated quest {key}')
+            changes[key] = {'removed_prerequisites': previous['deps']}
+            continue
+        routes = [previous_required_route(before, previous, entrance) for entrance in current['deps']]
         changes[key] = routes[0] if len(routes) == 1 else dict(zip(current['deps'], routes))
     return changes
 

@@ -468,14 +468,25 @@ def simplify(q):
         q['description'].append('手头有古币锈块时，四块也可合成一枚铜钱。')
     if q['id']=='1000000000000146':
         q['description'].extend([
-            '把兑换好的银币放进背包或快捷栏再购买。钱会在购买时扣除，新兵先进入兵册待命。',
-            jump('筹军费 · 银币兑换','100000000000013a')])
+            '把银币放进背包或快捷栏。先买一名刀卫只需12银币；三个兵种各买一名共48银币。付款后可在兵册找到新兵。',
+            jump('筹军费 · 银币兑换','100000000000013a'),
+            jump('买到第一名兵后 · 虎符调兵','1000000000000147')])
     if q['id']=='1000000000000147':
         q['description'].extend([
-            '在战区外收阵，等士兵全部归队。把银币放进背包或快捷栏，右键募兵台。切到「兵册」，选中「重伤」兵员，点一次「修整兵员」。刀卫收3银币、弩卫4银币、盾卫5银币；佩戴御玺佩时每人少收一枚银币。',
-            '看到「已编入」就保留阵位；看到「预备」可点「编入军阵」。切到「军阵」核对阵位后再出阵。',
+            '有一个阵位悬空、落水或被墙挡住，全队都会留在兵册。换到开阔平地再点「出阵」。需要转阵时，先面朝新方向，再点「转向」。',
+            '修整重伤兵：归队后把银币放进背包或快捷栏，右键募兵台，在「兵册」选伤兵，点「修整兵员」。刀卫收3银币、弩卫4银币、盾卫5银币；佩戴御玺佩时每人少收一枚银币。',
+            '「已编入」保留原阵位；「预备」可点「编入军阵」。',
             jump('补足军费 · 银币兑换', '100000000000013a'),
             jump('御玺佩 · 修整折扣', '10000000000000e2')])
+    army_charms = {
+        'dynasty:tiger_crest': '佩戴虎符残片，你的盾卫正面受击时，这一步的伤害倍率由70%降到55%。调兵用的虎符另在工作台合成。',
+        'dynasty:war_banner_charm': '战旗坠让跟随你的军籍士兵更快寻路归位，适合行军时佩戴。',
+        'dynasty:drum_beater': '你的弩卫能看见敌人且射线畅通时才放箭。鼓槌把两次放箭的冷却从40刻缩短到34刻。',
+        'dynasty:war_drum_charm': '戴好战鼓坠，和自己的军籍士兵相距不到64格时，士兵击中敌人的伤害提高12%。',
+    }
+    if target in army_charms:
+        q['description'].extend([army_charms[target], '打军阵关卡时，在「部署后开战」前戴好，开战时锁定本场加成。',
+                                 jump('招兵与调兵', '1000000000000147')])
     if q['id']=='10000000000000e2':
         q['description'].extend([
             '佩戴时，募兵台每修整一名重伤兵少收一枚银币。',
@@ -800,26 +811,30 @@ def add_operation_steps(chapters):
     water=next(q for q in brewing if q.get('journey_potion')=='minecraft:water')
     water['description'].extend([jump('玻璃瓶 · 熔炉与合成摆法',bottles[0]['id']),
         f'{{image:{ASSET}glass_bottle.png width:220 height:110 align:center fit:true}}'])
-    archer=byfile['dynasty_build_archer'];previous=None;target_materials=[]
+    archer=byfile['dynasty_build_archer']
+    target_materials={}
     for key,target,title,details in [
         ('wheat','minecraft:wheat','靶场备料 · 收第一束小麦',[
             '锄耕水边泥土，播小麦种子，成熟后收获。干草块需要小麦×9。']),
         ('hay','minecraft:hay_block','靶场备料 · 干草块',[
-            '小麦×9无序合成干草块×1。村庄中现成的干草块也可以采集。']),
+            '直接采集村庄里的干草块，或在工作台的九格各放一份小麦，合成干草块×1。']),
         ('redstone','minecraft:redstone','靶场备料 · 红石粉',[
             '用铁镐或更好的镐采地下红石矿。制作一个标靶需要红石粉×4，不必先造红石机器。'])]:
-        q=node('target-material:'+key,title,target,deps=[previous] if previous else [],
+        q=node('target-material:'+key,title,target,deps=[],
             description=['&e取得'+display_name(target)+'×1，背包持有即可。',*details])
         q['section']=archer['file'];q['journey_operation']='target_material';q['subtitle']='靶场支线 · 采料练习'
-        target_materials.append(q);previous=q['id']
-    target_materials[1]['description'].append(f'{{image:{ASSET}target_recipe.png width:220 height:110 align:center fit:true}}')
-    archer['quests'].extend(target_materials)
+        target_materials[key]=q
+    target_materials['hay']['description'].append(jump('自己种小麦',target_materials['wheat']['id']))
+    archer['quests'].extend(target_materials.values())
     target=next(q for q in archer['quests'] if q['id']=='1000000000030208')
     target['description']=['&e取得标靶×1，背包持有即可；不检测搭建或命中。',
         '工作台中央放干草块，上下左右各放红石粉，合成标靶×1。',
         '放在营地的安全位置练射，留出后方挡箭墙。此节点不要求击杀怪物。',
-        jump('靶场采料 · 小麦、干草与红石',target_materials[0]['id']),
+        jump('备干草块 · 村庄采集或用小麦合成',target_materials['hay']['id']),
+        jump('采红石粉 · 每个标靶用四份',target_materials['redstone']['id']),
         f'{{image:{ASSET}target_recipe.png width:220 height:110 align:center fit:true}}']
+    for material in target_materials.values():
+        material['description'].append(jump('用材料合成标靶',target['id']))
     legacy=next(q for q in c['quests'] if q['target']=='dynasty:dynasty_potion')
     legacy['description'].append(jump('酿造入门 · 实际制作路线',brewing[0]['id']))
     for route in ('guard','sword','archer','talisman'):
