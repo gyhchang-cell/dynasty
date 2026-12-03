@@ -1,6 +1,7 @@
 """Offline export regression tests with synthetic jars; not game tests."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -12,6 +13,7 @@ from unittest.mock import patch
 import zipfile
 
 from export_ftb_complete import REQUIRED, export
+import export_ftb_complete
 
 
 class CompletePackTest(unittest.TestCase):
@@ -172,6 +174,69 @@ class CompletePackTest(unittest.TestCase):
             self.assertEqual(archive.read('mods/dynasty-1.4.0.jar'), self.core.read_bytes())
             self.assertEqual(archive.read('config/ftbquests/quests/chapters/original.snbt'),
                              b'{ id: "1234567890ABCDEF" }')
+
+    def test_wrapped_jar_copies_and_hashes_use_bounded_reads(self):
+        with zipfile.ZipFile(self.core, 'a', zipfile.ZIP_STORED) as jar:
+            jar.writestr('fixture.bin', b'x' * (3 * 1024 * 1024 + 1))
+        read = zipfile.ZipExtFile.read
+        sizes = []
+        def checked_read(stream, size=-1):
+            if stream.name.endswith('.jar'):
+                self.assertGreater(size, 0)
+                self.assertLessEqual(size, 1024 * 1024)
+                sizes.append(size)
+            return read(stream, size)
+        with patch.object(zipfile.ZipExtFile, 'read', checked_read):
+            export(self.root)
+        self.assertGreater(len(sizes), 3)
+
+    def test_last_format_validation_failure_preserves_every_published_file(self):
+        export(self.root)
+        dist = self.root / 'dist'
+        previous = {p.name: p.read_bytes() for p in dist.iterdir()}
+        self.jar(self.core, 'dynasty', '# next build')
+        verify = export_ftb_complete.verify_snapshot
+        def fail_last_format(path, prefix, expected):
+            if path.name.endswith('-complete.mrpack'):
+                raise ValueError('injected incomplete archive')
+            verify(path, prefix, expected)
+        with patch.object(export_ftb_complete, 'verify_snapshot', fail_last_format):
+            with self.assertRaisesRegex(ValueError, 'incomplete archive'):
+                export(self.root)
+        self.assertEqual(previous, {p.name: p.read_bytes() for p in dist.iterdir()})
+
+    def test_saved_payload_rejects_stale_embedded_core_receipt_even_with_valid_crc(self):
+        export(self.root)
+        for path in (self.root / 'dist').iterdir():
+            self.assertGreater(export_ftb_complete.verify_saved_payload(path), len(REQUIRED))
+        original = self.root / 'dist/dynasty-1.4.0-complete.mrpack'
+        stale = self.root / 'stale.mrpack'
+        core_entry = 'overrides/mods/' + self.core.name
+        with zipfile.ZipFile(original) as source, zipfile.ZipFile(stale, 'w') as target:
+            for entry in source.infolist():
+                data = source.read(entry)
+                target.writestr(entry, bytes([data[0] ^ 1]) + data[1:] if entry.filename == core_entry else data)
+        with zipfile.ZipFile(stale) as archive:
+            self.assertIsNone(archive.testzip())
+        with self.assertRaisesRegex(ValueError, self.core.name):
+            export_ftb_complete.verify_saved_payload(stale)
+
+    def test_publish_failure_restores_files_and_removes_new_outputs(self):
+        dist = self.root / 'dist'
+        dist.mkdir()
+        name = 'dynasty-1.4.0-manual.zip'
+        (dist / name).write_bytes(b'prior manual')
+        replace = os.replace
+        def fail_last_rename(source, destination):
+            if Path(destination).name.endswith('-complete.mrpack'):
+                raise OSError('injected rename failure')
+            replace(source, destination)
+        with patch.object(os, 'replace', fail_last_rename):
+            with self.assertRaisesRegex(OSError, 'rename failure'):
+                export(self.root)
+        self.assertEqual({name: b'prior manual'}, {p.name: p.read_bytes() for p in dist.iterdir()})
+        export(self.root)
+        self.assertEqual(3, len(list(dist.iterdir())))
 
     def test_launcher_import_contains_all_ftb_and_identical_configuration(self):
         output = export(self.root)

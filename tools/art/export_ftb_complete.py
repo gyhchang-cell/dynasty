@@ -5,11 +5,13 @@ Run ./gradlew build first, then python3 tools/art/export_ftb_complete.py.
 These are local installation archives, not Modrinth publication archives.
 """
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import zipfile
 
@@ -30,11 +32,102 @@ PREFIXES = ('ftb-library-', 'ftb-teams-', 'ftb-quests-', 'ftb-ultimine-',
 
 
 def digest(path, algorithm='sha256'):
-    result = hashlib.new(algorithm)
     with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            result.update(chunk)
+        return stream_digest(stream, algorithm)
+
+
+def stream_digest(stream, algorithm='sha256'):
+    result = hashlib.new(algorithm)
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        result.update(chunk)
     return result.hexdigest()
+
+
+def verify_snapshot(path, prefix, expected):
+    with zipfile.ZipFile(path) as archive:
+        verify_members(archive, prefix, expected)
+
+
+def verify_members(archive, prefix, expected, metadata=()):
+    members = archive.infolist()
+    if len(members) != len(expected) + len(metadata) or set(archive.namelist()) != set(expected).union(metadata):
+        raise ValueError('打包文件清单不一致: ' + Path(archive.filename).name)
+    for entry in members:
+        with archive.open(entry) as source:
+            actual = stream_digest(source)  # Reading to EOF also checks ZIP CRC for metadata.
+        if entry.filename in expected:
+            size, checksum = expected[entry.filename]
+            if entry.file_size != size or actual != checksum:
+                name = entry.filename.removeprefix(prefix)
+                raise ValueError(f'{name} 与清单不符。清单为 {size} 字节 {checksum}，包内为 {entry.file_size} 字节 {actual}')
+
+
+def verify_saved_payload(path):
+    """Check an existing local pack against the file list recorded when it was built."""
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        header = next((n for n in ('modrinth.index.json', 'manifest.json') if n in names), None)
+        prefix = 'overrides/' if header else ''
+        record_name = prefix + 'dynasty-ftb-complete.json'
+        receipt = json.loads(archive.read(record_name))
+        expected = {prefix + n: (data['size'], data['sha256']) for n, data in receipt['files'].items()}
+        ancillary = [record_name, prefix + '安装说明-README.txt']
+        if header:
+            ancillary.append(header)
+        verify_members(archive, prefix, expected, ancillary)
+    return len(receipt['files'])
+
+
+@contextmanager
+def publish_lock(path):
+    # The file stays in the project's build directory so all exporters lock the same inode.
+    with path.open('a+b') as handle:
+        if os.name == 'nt':
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+
+
+def publish_exports(prepared, dist, lock):
+    # Preserve existing files on the same volume until the whole set is installed.
+    with publish_lock(lock):
+        backup = Path(tempfile.mkdtemp(prefix='.previous-export-', dir=dist))
+        installed = []
+        try:
+            for path in prepared:
+                target = dist / path.name
+                if target.exists():
+                    previous = backup / path.name
+                    try:
+                        os.link(target, previous)
+                    except OSError:
+                        shutil.copy2(target, previous)
+            for path in prepared:
+                path.chmod(0o600)
+                os.replace(path, dist / path.name)
+                installed.append(path.name)
+        except BaseException:
+            try:
+                for name in reversed(installed):
+                    previous = backup / name
+                    if previous.exists():
+                        os.replace(previous, dist / name)
+                    else:
+                        (dist / name).unlink()
+            except OSError as error:
+                raise OSError(f'恢复旧发行文件失败，原件保留在 {backup}') from error
+            shutil.rmtree(backup)
+            raise
+        shutil.rmtree(backup)
 
 
 def export(root, mrpack_only=False, core_jar=None):
@@ -90,7 +183,9 @@ def export(root, mrpack_only=False, core_jar=None):
 
     # Check precisely the jars being exported, including the fresh core jar.
     # Links avoid copying large jars and do not modify the project or game saves.
-    with tempfile.TemporaryDirectory(prefix='dynasty-ftb-check-') as temporary:
+    work = root / 'build'
+    work.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='dynasty-ftb-check-', dir=work) as temporary:
         staging = Path(temporary)
         for arcname, path in sources.items():
             if arcname.startswith('mods/'):
@@ -127,85 +222,6 @@ def export(root, mrpack_only=False, core_jar=None):
     )
     dist = root / 'dist'
     dist.mkdir(exist_ok=True)
-    if mrpack_only:
-        output = dist / ('dynasty-' + version + '.mrpack')
-        index = {
-            'formatVersion': 1, 'game': 'minecraft', 'versionId': version,
-            'name': 'Dynasty 王朝 · FTB 完整游玩包',
-            'summary': '本地完整客户端包：包含 FTB 任务、连锁采掘、前置和任务章节。',
-            'files': [], 'dependencies': {'minecraft': '1.20.1', 'forge': '47.4.10'},
-        }
-        fd, pending = tempfile.mkstemp(prefix=output.name + '.', suffix='.pending', dir=dist)
-        os.close(fd)
-        try:
-            with zipfile.ZipFile(pending, 'w', zipfile.ZIP_DEFLATED) as archive:
-                archive.writestr('modrinth.index.json', json.dumps(index, ensure_ascii=False, indent=2))
-                for name, path in sources.items():
-                    archive.write(path, 'overrides/' + name)
-                archive.writestr('overrides/安装说明-README.txt', readme)
-                archive.writestr('overrides/dynasty-ftb-complete.json', json.dumps(receipt, ensure_ascii=False, indent=2))
-            with zipfile.ZipFile(pending) as archive:
-                if archive.testzip():
-                    raise ValueError('完整 mrpack CRC 校验失败')
-                for name, metadata in receipt['files'].items():
-                    data = archive.read('overrides/' + name)
-                    if len(data) != metadata['size'] or hashlib.sha256(data).hexdigest() != metadata['sha256']:
-                        raise ValueError('打包期间文件发生变化: ' + name)
-            os.replace(pending, output)
-        finally:
-            if os.path.exists(pending):
-                os.unlink(pending)
-        print('完整 mrpack（本地导入，包含 FTB）:', output)
-        return output
-    output = dist / ('dynasty-' + version + '-manual.zip')
-    fd, tempname = tempfile.mkstemp(prefix=output.name + '.', suffix='.pending', dir=dist)
-    os.close(fd)
-    try:
-        with zipfile.ZipFile(tempname, 'w', zipfile.ZIP_DEFLATED) as archive:
-            for name, path in sources.items():
-                archive.write(path, name)
-            archive.writestr('安装说明-README.txt', readme)
-            archive.writestr('dynasty-ftb-complete.json', json.dumps(receipt, ensure_ascii=False, indent=2))
-        with zipfile.ZipFile(tempname) as archive:
-            if archive.testzip():
-                raise ValueError('压缩包 CRC 校验失败')
-            for name, metadata in receipt['files'].items():
-                data = archive.read(name)
-                if len(data) != metadata['size'] or hashlib.sha256(data).hexdigest() != metadata['sha256']:
-                    raise ValueError('打包期间文件发生变化: ' + name)
-        os.replace(tempname, output)
-    finally:
-        if os.path.exists(tempname):
-            os.unlink(tempname)
-    # Launcher-importable local pack: every validated mod and quest is embedded.
-    # No mod download or manual FTB installation is needed after importing.
-    installable = dist / ('dynasty-' + version + '-complete.zip')
-    manifest = {
-        'minecraft': {'version': '1.20.1', 'modLoaders': [
-            {'id': 'forge-47.4.10', 'primary': True}]},
-        'manifestType': 'minecraftModpack', 'manifestVersion': 1,
-        'name': 'Dynasty 王朝 · FTB 完整游玩包', 'version': version,
-        'author': 'Newton', 'files': [], 'overrides': 'overrides',
-    }
-    fd, pending = tempfile.mkstemp(prefix=installable.name + '.', suffix='.pending', dir=dist)
-    os.close(fd)
-    try:
-        # Copy the already-validated snapshot, not potentially changing source files.
-        with zipfile.ZipFile(output) as snapshot, zipfile.ZipFile(
-                pending, 'w', zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
-            for entry in snapshot.infolist():
-                archive.writestr('overrides/' + entry.filename, snapshot.read(entry.filename))
-        with zipfile.ZipFile(pending) as archive:
-            if archive.testzip():
-                raise ValueError('完整导入包 CRC 校验失败')
-        os.replace(pending, installable)
-    finally:
-        if os.path.exists(pending):
-            os.unlink(pending)
-    # Local mrpack imports need the same complete snapshot. The public Modrinth
-    # export intentionally omits FTB, so it cannot serve as the local play pack.
-    mrpack = dist / ('dynasty-' + version + '-complete.mrpack')
     index = {
         'formatVersion': 1, 'game': 'minecraft', 'versionId': version,
         'name': 'Dynasty 王朝 · FTB 完整游玩包',
@@ -213,30 +229,61 @@ def export(root, mrpack_only=False, core_jar=None):
         'files': [],
         'dependencies': {'minecraft': '1.20.1', 'forge': '47.4.10'},
     }
-    fd, pending = tempfile.mkstemp(prefix=mrpack.name + '.', suffix='.pending', dir=dist)
-    os.close(fd)
-    try:
-        with zipfile.ZipFile(output) as snapshot, zipfile.ZipFile(
-                pending, 'w', zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr('modrinth.index.json', json.dumps(index, ensure_ascii=False, indent=2))
-            for entry in snapshot.infolist():
-                archive.writestr('overrides/' + entry.filename, snapshot.read(entry.filename))
-        with zipfile.ZipFile(pending) as archive:
-            if archive.testzip():
-                raise ValueError('完整 mrpack CRC 校验失败')
-            for name, metadata in receipt['files'].items():
-                data = archive.read('overrides/' + name)
-                if len(data) != metadata['size'] or hashlib.sha256(data).hexdigest() != metadata['sha256']:
-                    raise ValueError('完整 mrpack 内容校验失败: ' + name)
-        os.replace(pending, mrpack)
-    finally:
-        if os.path.exists(pending):
-            os.unlink(pending)
-    print('完整 mrpack（本地导入，包含 FTB）:', mrpack)
-    print('直接导入启动器（包含全部 FTB，无需补装）:', installable)
-    print('FTB 完整包已生成:', output)
+    manifest = {
+        'minecraft': {'version': '1.20.1', 'modLoaders': [
+            {'id': 'forge-47.4.10', 'primary': True}]},
+        'manifestType': 'minecraftModpack', 'manifestVersion': 1,
+        'name': 'Dynasty 王朝 · FTB 完整游玩包', 'version': version,
+        'author': 'Newton', 'files': [], 'overrides': 'overrides',
+    }
+    prefix = 'overrides/' if mrpack_only else ''
+    stem = 'dynasty-' + version
+    name = stem + ('.mrpack' if mrpack_only else '-manual.zip')
+    notes = {
+        prefix + '安装说明-README.txt': readme.encode(),
+        prefix + 'dynasty-ftb-complete.json': json.dumps(receipt, ensure_ascii=False, indent=2).encode(),
+    }
+    index_bytes = json.dumps(index, ensure_ascii=False, indent=2).encode()
+    if mrpack_only:
+        notes['modrinth.index.json'] = index_bytes
+    expected = {prefix + n: (m['size'], m['sha256']) for n, m in receipt['files'].items()}
+    expected.update({n: (len(data), hashlib.sha256(data).hexdigest()) for n, data in notes.items()})
+
+    with tempfile.TemporaryDirectory(prefix='.ftb-export-', dir=dist) as folder:
+        base = Path(folder) / name
+        with zipfile.ZipFile(base, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for n, path in sources.items():
+                archive.write(path, prefix + n)
+            for n, data in notes.items():
+                archive.writestr(n, data)
+        verify_snapshot(base, prefix, expected)
+        prepared = [base]
+        if not mrpack_only:
+            formats = [
+                ('-complete.zip', 'manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2).encode()),
+                ('-complete.mrpack', 'modrinth.index.json', index_bytes),
+            ]
+            with zipfile.ZipFile(base) as snapshot:
+                for suffix, header, data in formats:
+                    path = base.with_name(stem + suffix)
+                    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as archive:
+                        archive.writestr(header, data)
+                        for entry in snapshot.infolist():
+                            member = zipfile.ZipInfo('overrides/' + entry.filename, entry.date_time)
+                            member.compress_type = zipfile.ZIP_DEFLATED
+                            member.file_size = entry.file_size
+                            member.external_attr = entry.external_attr
+                            with snapshot.open(entry) as src, archive.open(member, 'w') as dst:
+                                shutil.copyfileobj(src, dst, length=1024 * 1024)
+                    wrapped = {'overrides/' + n: m for n, m in expected.items()}
+                    wrapped[header] = (len(data), hashlib.sha256(data).hexdigest())
+                    verify_snapshot(path, 'overrides/', wrapped)
+                    prepared.append(path)
+        publish_exports(prepared, dist, work / '.dynasty-ftb-export.lock')
+    for path in prepared:
+        print('FTB 完整包已生成:', dist / path.name)
     print('任务章节:', len(chapters), '；模组:', sum(n.startswith('mods/') for n in sources))
-    return output
+    return dist / name
 
 
 def main():
@@ -244,11 +291,16 @@ def main():
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument('--core-jar', type=Path, help='使用指定的本体构建产物')
     parser.add_argument('--mrpack-only', action='store_true', help='只导出完整 mrpack，不生成手动包或完整 ZIP')
+    parser.add_argument('--verify-only', type=Path, metavar='ARCHIVE', help='只读核对本地完整包内清单与实际文件')
     args = parser.parse_args()
     try:
-        export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar)
+        if args.verify_only:
+            count = verify_saved_payload(args.verify_only)
+            print(f'已核对本地包的 {count} 项文件大小和 SHA-256')
+        else:
+            export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
-        parser.exit(1, 'FTB 完整包导出失败: ' + str(error) + '\n')
+        parser.exit(1, 'FTB 完整包校验或导出失败: ' + str(error) + '\n')
 
 
 if __name__ == '__main__':
