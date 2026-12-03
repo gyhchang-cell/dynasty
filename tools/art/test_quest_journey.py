@@ -32,6 +32,15 @@ def migrated_deps(deps, old, quest_id=None):
         assert deps == previous and old[gear]['deps'] == [steel]
         assert old[dart]['deps'] == [cable] and old[cable]['deps'] == [gear]
         return materials
+    paid_sites = {
+        '1000000000c4002a': (['1000000000c40020', '1000000000c40013'], '1000000000c40013'),
+        '1000000000c40028': (['1000000000c40022', '1000000000c40013'], '1000000000c40013'),
+        '1000000000c40025': (['1000000000c40027', '1000000000c40001'], '100000000001000b'),
+    }
+    if quest_id in paid_sites:
+        former, entrance = paid_sites[quest_id]
+        assert deps == former
+        return [entrance]
     if quest_id == '1000000000c4001e':
         ration, furnace, table = '1000000000c40015', '1000000000010004', '1000000000010001'
         assert deps == [ration] and old[ration]['deps'] == [furnace]

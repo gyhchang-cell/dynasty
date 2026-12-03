@@ -153,6 +153,8 @@ def build():
         for name in ('ZhenyuanRitualCommand', 'ZhenyuanRitualService', 'ZhenyuanRitualSavedData',
                      'ZhenyuanPhaseOne', 'RitualQuestProgress'):
             required.add(f'com/dynasty/ritual/{name}.class')
+        required.update({'com/dynasty/expansion/SmallInteractions.class',
+                         'com/dynasty/expansion/SmallInteractions$Site.class', 'com/dynasty/cod3/NpcDialogue.class'})
         required.update({'data/dynasty/recipes/recruitment_desk.json', 'data/dynasty/recipes/tiger_tally.json',
                          'data/dynasty/recipes/recover_tiger_tally.json', 'com/dynasty/army/ArmySupport.class',
                          'com/dynasty/army/ArmyMenu.class', 'com/dynasty/army/ArmyRoster.class',

@@ -75,8 +75,11 @@ class QuestIntegrationTest(unittest.TestCase):
         for after,before in [('repeating_crossbow','qimen_cable'),('repeating_bolt','repeating_crossbow'),
                              ('siege_crossbow','repeating_crossbow'),('heavy_bolt','siege_crossbow'),
                              ('regen_pill','sprite_jade'),('antidote_pill','python_gall'),
-                             ('soul_incense','lantern_oil'),('broken_waterwheel','qimen_cable')]:
+                             ('soul_incense','lantern_oil')]:
             self.assertIn(before,PLAN[after][3])
+        self.assertEqual(['@naturescompass:naturescompass'], PLAN['broken_waterwheel'][3])
+        self.assertEqual(['soul_incense'], PLAN['wayside_shrine'][3])
+        self.assertEqual(['soul_incense'], PLAN['ghost_market_boat'][3])
 
     def test_workshop_prerequisites_are_present_in_the_crafting_recipe(self):
         recipes = story.recipe_index()
