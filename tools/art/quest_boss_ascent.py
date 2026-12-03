@@ -36,9 +36,9 @@ def add_boss_ascent(chapters, recipes, name):
         add(base+3,theme+' · 备齐贡品','item','dynasty:'+offering,14,y,(base+2,),how='按下方配方做好'+name('dynasty:'+offering)+'，带到龙口祭坛。')
         add(base+4,theme+' · 真实归位','advancement','dynasty:'+adv,16,y,(base+3,),how='FTB 队伍可共享任务进度。',icon='dynasty:'+offering)
     add(50,'四象汇聚 · 天命玉','item','dynasty:tianming_jade',19,0,(14,24,34,44),how='等金球汇聚时补好食物与装备。',major=False)
-    add(51,'天门开启 · 中央献祭','advancement','dynasty:ritual_final_offering',21,0,(50,),how='转场前可以自由移动。',icon='dynasty:tianming_jade')
-    add(52,'镇渊战场','dimension','dynasty:zhenyuan_arena',23,0,(51,),how='仪式结束后自动传送进入密闭战场。登场期间可正常移动、跳跃和使用物品。',icon='dynasty:zhenyuan_node')
-    add(53,'终章 · 镇渊帝君','kill','dynasty:zhenyuan_sovereign',25,0,(52,),how='击败镇渊帝君。按现有胜利流程返回龙口，奖励在归来后生成的箱子中；此任务不会重复发放 Boss 掉落。',icon='dynasty:tianming_jade',major=True)
+    add(51,'天门开启 · 中央献祭','advancement','dynasty:ritual_final_offering',21,0,(50,),how='把天命玉交给准备带队的人，由他亲手献祭。',icon='dynasty:tianming_jade')
+    add(52,'镇渊战场','dimension','dynasty:zhenyuan_arena',23,0,(51,),how='带队者进入战场后，其他没有进行中挑战的非旁观玩家可输入 /dynasty_ritual join 带队者的游戏名，加入同一场战斗。需要中途离开时用 /dynasty_ritual escape 暂停挑战，回来用 /dynasty_ritual resume 续战。',icon='dynasty:zhenyuan_node')
+    add(53,'终章 · 镇渊帝君','kill','dynasty:zhenyuan_sovereign',25,0,(52,),how='击败帝君后回到龙口，按提示坐标开队伍共用的天命宝匣。宝箱位置受阻时，沿献上天命玉时面朝的方向，在中央前方3–10格留一处有实地、上方两格空、旁边没有箱子的位置，再用 /dynasty_ritual claim。每场只发一箱。',icon='dynasty:tianming_jade',major=True)
     add(60,'异兽支线 · 年兽','kill','dynasty:nian_beast',2,4,(0,),how='春节可用节令灯引来年兽。节期外可先推进四象与终章。',icon='dynasty:dragon_scale')
     add(61,'妖狐支线 · 九尾狐','kill','dynasty:nine_tailed_fox',4,4,(0,),how='可选妖兽挑战，不阻塞主 Boss 路线。先沿原探索任务寻找九尾狐。',icon='dynasty:jade')
     for q in rows:q['x']=(q['x']-12.5)*.72;q['y']*=.72

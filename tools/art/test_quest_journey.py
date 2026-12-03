@@ -966,6 +966,20 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertTrue(jade['unverified_source'])
         self.assertIn('生存来源', ' '.join(jade['description']))
 
+    def test_ritual_party_and_chest_follow_the_existing_encounter(self):
+        arena = self.after['1000000000090034']
+        boss = self.after['1000000000090035']
+        self.assertEqual(['1000000000090033'], arena['deps'])
+        self.assertEqual([arena['id']], boss['deps'])
+        instructions = ' '.join(arena['description'])
+        for command in ('join', 'escape', 'resume'):
+            self.assertIn('/dynasty_ritual ' + command, instructions)
+        chest = ' '.join(boss['description'])
+        self.assertIn('/dynasty_ritual claim', chest)
+        self.assertIn('3–10格', chest)
+        self.assertIn('每场只发一箱', chest)
+        self.assertEqual('[{ id: "30000000007400d4", type: "xp", xp: 40, team_reward: false }]', boss['rewards'])
+
     def test_dragon_palace_preparation_leads_to_two_available_breathing_routes(self):
         from zipfile import ZipFile
         from gen_curios import SLOT_NAMES

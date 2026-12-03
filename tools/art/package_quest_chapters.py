@@ -150,6 +150,9 @@ def build():
             required.add(f'data/dynasty/worldgen/biome/{biome}.json')
         for dimension in ('celestial_dynasty', 'dragon_palace', 'jiuxiao'):
             required.add(f'data/dynasty/dimension/{dimension}.json')
+        for name in ('ZhenyuanRitualCommand', 'ZhenyuanRitualService', 'ZhenyuanRitualSavedData',
+                     'ZhenyuanPhaseOne', 'RitualQuestProgress'):
+            required.add(f'com/dynasty/ritual/{name}.class')
         required.update({'data/dynasty/recipes/recruitment_desk.json', 'data/dynasty/recipes/tiger_tally.json',
                          'data/dynasty/recipes/recover_tiger_tally.json', 'com/dynasty/army/ArmySupport.class',
                          'com/dynasty/army/ArmyMenu.class', 'com/dynasty/army/ArmyRoster.class',
