@@ -64,10 +64,47 @@ class CompletePackTest(unittest.TestCase):
         lock = scripts / 'ftb_mods.json'
         saved_lock = lock.read_bytes()
         lock.write_text('[]')
+        jei = staging_dependencies[1]
+        url = 'https://cdn.modrinth.com/data/u6dRKJwZ/versions/4vbuxppk/' + jei
+        qol = scripts / 'qol_mods.json'
+        qol.write_text(json.dumps([{'filename': jei, 'url': url, 'server': 'optional'}]))
         stage = [sys.executable, str(scripts / 'make_modpack.py'), '--core-jar']
         subprocess.run([*stage, str(isolated)], cwd=self.root, check=True, capture_output=True)
         self.assertEqual(staging.read_bytes(), isolated.read_bytes())
         self.assertEqual(self.core.read_bytes(), stale)
+        pack = self.root / 'modpack'
+        index = json.loads((pack / 'modrinth.index.json').read_bytes())
+        manifest = json.loads((pack / 'curseforge-manifest.json').read_bytes())
+        self.assertEqual('1.4.0', index['versionId'])
+        self.assertEqual('1.4.0', manifest['version'])
+        self.assertEqual(list(staging_dependencies), [f['filename'] for f in manifest['files']])
+        self.assertEqual(['mods/' + n for n in staging_dependencies], [f['path'] for f in index['files']])
+        self.assertEqual('optional', index['files'][1]['env']['server'])
+        self.assertEqual(1, (pack / 'download_mods.sh').read_text().count(url))
+        tracked = [staging, *(staging.parent / name for name in staging_dependencies)]
+        identities = [(p.stat().st_ino, p.stat().st_ctime_ns) for p in tracked]
+        subprocess.run([*stage, str(isolated)], cwd=self.root, check=True, capture_output=True)
+        self.assertEqual(identities, [(p.stat().st_ino, p.stat().st_ctime_ns) for p in tracked])
+        damaged = tracked[-1]
+        saved = damaged.read_bytes()
+        different = bytes([saved[0] ^ 1]) + saved[1:]
+        damaged.write_bytes(different)
+        def partial_copy(source, temporary):
+            Path(temporary).write_bytes(Path(source).read_bytes()[:4])
+        with patch.object(sys, 'argv', [*stage[1:], str(isolated)]), patch('shutil.copy2', partial_copy):
+            with self.assertRaisesRegex(ValueError, '暂存期间输入发生变化'):
+                runpy.run_path(str(scripts / 'make_modpack.py'), run_name='__main__')
+        self.assertEqual(damaged.read_bytes(), different)
+        self.assertEqual(list(damaged.parent.glob('.dynasty-stage-*')), [])
+        subprocess.run([*stage, str(isolated)], cwd=self.root, check=True, capture_output=True)
+        self.assertEqual(damaged.read_bytes(), saved)
+        self.assertEqual(identities[:-1], [(p.stat().st_ino, p.stat().st_ctime_ns) for p in tracked[:-1]])
+        qol.write_text(json.dumps([{'filename': jei, 'url': url + '?other'}]))
+        conflict = subprocess.run([*stage, str(isolated)], cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(0, conflict.returncode)
+        self.assertIn('不同下载地址', conflict.stderr)
+        self.assertEqual(index, json.loads((pack / 'modrinth.index.json').read_bytes()))
+        qol.write_text('[]')
         for name in staging_dependencies:
             (staging.parent / name).unlink()
         lock.write_bytes(saved_lock)

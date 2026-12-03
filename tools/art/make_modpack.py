@@ -20,18 +20,12 @@ os.makedirs(MODS, exist_ok=True)
 os.makedirs(os.path.join(PACK, "config"), exist_ok=True)
 
 D = "https://cdn.modrinth.com/data/"
-PACK_MODS = [
-    ("curios-forge-5.14.1+1.20.1.jar", os.path.join(ROOT, "libs/curios-forge-5.14.1+1.20.1.jar"),
-     D + "vvuO3ImH/versions/IPQlZkz1/curios-forge-5.14.1%2B1.20.1.jar"),
-    ("jei-1.20.1-forge-15.59.0.210.jar", os.path.join(ROOT, "libs/jei-1.20.1-forge-15.59.0.210.jar"),
-     D + "u6dRKJwZ/versions/4vbuxppk/jei-1.20.1-forge-15.59.0.210.jar"),
-    ("armorpointspp-forge-1.20-3.1.1.jar",
-     os.path.join(ROOT, "libs/armorpointspp-forge-1.20-3.1.1.jar"),
-     D + "xvAim1vw/versions/Uf0tqswT/armorpointspp-forge-1.20-3.1.1.jar"),
-    ("PuzzlesLib-v8.1.33-1.20.1-Forge.jar",
-     os.path.join(ROOT, "libs/PuzzlesLib-v8.1.33-1.20.1-Forge.jar"),
-     D + "QAGBst4M/versions/mIyVGf3d/PuzzlesLib-v8.1.33-1.20.1-Forge.jar"),
-]
+downloads = {
+    "curios-forge-5.14.1+1.20.1.jar": D + "vvuO3ImH/versions/IPQlZkz1/curios-forge-5.14.1%2B1.20.1.jar",
+    "jei-1.20.1-forge-15.59.0.210.jar": D + "u6dRKJwZ/versions/4vbuxppk/jei-1.20.1-forge-15.59.0.210.jar",
+    "armorpointspp-forge-1.20-3.1.1.jar": D + "xvAim1vw/versions/Uf0tqswT/armorpointspp-forge-1.20-3.1.1.jar",
+    "PuzzlesLib-v8.1.33-1.20.1-Forge.jar": D + "QAGBst4M/versions/mIyVGf3d/PuzzlesLib-v8.1.33-1.20.1-Forge.jar",
+}
 
 # 优化 / 便利模组（由 tools/art/fetch_qol_mods.py 下载并登记）
 QOL_JSON = os.path.join(ROOT, "tools/art/qol_mods.json")
@@ -39,12 +33,18 @@ QOL = json.load(open(QOL_JSON, encoding="utf-8")) if os.path.exists(QOL_JSON) el
 # FTB 系列（由 tools/art/fetch_ftb_mods.py 下载并登记）
 FTB_JSON = os.path.join(ROOT, "tools/art/ftb_mods.json")
 FTB = json.load(open(FTB_JSON, encoding="utf-8")) if os.path.exists(FTB_JSON) else []
+environments = {}
 for record in QOL + FTB:
-    if not release_mod(record['filename']):
+    name = record['filename']
+    if not release_mod(name):
         continue
-    PACK_MODS.append((record["filename"],
-                      os.path.join(ROOT, "libs", record["filename"]),
-                      record["url"]))
+    env = {key: record.get(key, 'required') for key in ('client', 'server')}
+    if name in environments and environments[name] != env:
+        raise ValueError(f'模组的客户端或服务器要求冲突：{name}')
+    environments[name] = env
+    if name in downloads and downloads[name] != record['url']:
+        raise ValueError(f'同名模组有不同下载地址：{name}')
+    downloads[name] = record['url']
 
 
 def hashes(path):
@@ -59,36 +59,46 @@ def hashes(path):
     return sha1.hexdigest(), sha512.hexdigest()
 
 
+def stage_jar(source, destination):
+    source, destination = Path(source), Path(destination)
+    expected = hashes(source)
+    if destination.is_file():
+        if source.samefile(destination):
+            return expected
+        if source.stat().st_size == destination.stat().st_size and hashes(destination) == expected:
+            return expected
+    with NamedTemporaryFile(dir=destination.parent, prefix='.dynasty-stage-', delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        shutil.copy2(source, temporary)
+        if hashes(temporary) != expected:
+            raise ValueError(f'暂存期间输入发生变化：{source}')
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return expected
+
+
 files = []
-for filename, src, url in PACK_MODS:
-    shutil.copy2(src, os.path.join(MODS, filename))
-    s1, s512 = hashes(os.path.join(MODS, filename))
+for filename, url in downloads.items():
+    s1, s512 = stage_jar(Path(ROOT, 'libs', filename), Path(MODS, filename))
     files.append({
         "path": "mods/" + filename,
         "hashes": {"sha1": s1, "sha512": s512},
-        "env": next(({"client": r.get("client", "required"), "server": r.get("server", "required")}
-                     for r in QOL + FTB if r["filename"] == filename),
-                    {"client": "required", "server": "unsupported"} if filename.startswith("armorpointspp-") else {"client": "required", "server": "required"}),
+        "env": environments.get(filename, {"client": "required",
+                              "server": "unsupported" if filename.startswith("armorpointspp-") else "required"}),
         "downloads": [url],
         "fileSize": os.path.getsize(os.path.join(MODS, filename)),
     })
     print("pack mod:", filename, files[-1]["fileSize"], "bytes")
 
-destination = os.path.join(MODS, own_jar)
-if not os.path.exists(destination) or not os.path.samefile(own_source, destination):
-    with NamedTemporaryFile(dir=MODS, prefix='.dynasty-core-', delete=False) as handle:
-        temporary = Path(handle.name)
-    try:
-        shutil.copy2(own_source, temporary)
-        os.replace(temporary, destination)
-    finally:
-        temporary.unlink(missing_ok=True)
+stage_jar(own_source, os.path.join(MODS, own_jar))
 print("pack mod:", own_jar, "(dynasty core)")
 
 index = {
     "formatVersion": 1,
     "game": "minecraft",
-    "versionId": "1.0.0",
+    "versionId": mod_version,
     "name": "Dynasty 王朝",
     "summary": "Dynasty 本体 + Curios 饰品槽 + 美化血条(Armor Points++ + Puzzles Lib) + JEI 配方查询",
     "files": files,
@@ -100,7 +110,7 @@ json.dump(index, open(os.path.join(PACK, "modrinth.index.json"), "w", encoding="
 cf = {
     "minecraft": {"version": "1.20.1", "modLoaders": [{"id": "forge-47.4.10", "primary": True}]},
     "manifestType": "minecraftModpack", "manifestVersion": 1,
-    "name": "Dynasty 王朝", "version": "1.0.0", "author": "Newton",
+    "name": "Dynasty 王朝", "version": mod_version, "author": "Newton",
     "files": [{"filename": os.path.basename(f["path"]), "url": f["downloads"][0],
                "sha1": f["hashes"]["sha1"]} for f in files],
 }
