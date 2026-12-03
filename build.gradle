@@ -99,8 +99,35 @@ def runPython = { String script, List<String> arguments = [] ->
     exec { commandLine(['python3', f.absolutePath] + arguments) }
 }
 
+def verifyReleaseCore = tasks.register('verifyReleaseCore') {
+    group = 'verification'
+    description = '验证本次重映射产物的发行元数据和旧档迁移事件订阅'
+    dependsOn 'jar', 'reobfJar'
+    doLast {
+        runPython('tools/art/verify_release_core.py', [coreArchive.get().asFile.absolutePath])
+    }
+}
+
+def verifyReleaseCopies = { List<File> copies ->
+    runPython('tools/art/verify_release_core.py',
+            ['--expected-core', coreArchive.get().asFile.absolutePath] + copies.collect { it.absolutePath })
+}
+
+def verifyExportedCores = { List<String> names ->
+    verifyReleaseCopies(names.collect { name -> file("dist/${name}") })
+}
+
 def stageModpack = {
-    runPython('tools/art/make_modpack.py', ['--core-jar', coreArchive.get().asFile.absolutePath])
+    def core = coreArchive.get().asFile
+    runPython('tools/art/make_modpack.py', ['--core-jar', core.absolutePath])
+    verifyReleaseCopies([file("modpack/mods/${core.name}")])
+}
+
+def syncPlayMods = { File targetDir, List<String> excluded = [] ->
+    def args = ['--core-jar', coreArchive.get().asFile.absolutePath,
+                '--staged-mods', file('modpack/mods').absolutePath, '--target', targetDir.absolutePath]
+    excluded.each { name -> args.addAll(['--exclude', name]) }
+    runPython('tools/art/sync_instance_mods.py', args)
 }
 
 def openDir = { File dir ->
@@ -113,10 +140,10 @@ def openDir = { File dir ->
 }
 
 /**
- * 把 modpack/mods 里的全部 jar + 最新本体 jar 同步进 HMCL 的 Dynasty 实例。
+ * 把暂存的普通游玩依赖和最新本体同步进 HMCL 的 Dynasty 实例。
  * 同时写「版本隔离目录」与「全局 mods 目录」，所以启动器开不开版本隔离都能加载。
  *
- * Syncs every pack jar plus the freshly built mod into the HMCL "Dynasty" instance
+ * Syncs play dependencies and the freshly built mod into the HMCL "Dynasty" instance
  * (both the version-isolated folder and the global mods folder).
  */
 def syncHmcl = {
@@ -148,46 +175,11 @@ def syncHmcl = {
                      'InventoryProfilesNext-forge-1.20-1.10.20.jar',
                      'libIPN-forge-1.20-4.0.2.jar']
 
-    def coreName = coreArchive.get().asFile.name
-    int total = 0
     modTargets.unique().each { dir ->
-        dir.mkdirs()
-        def names = [] as Set
-        file('modpack/mods').listFiles()?.each { f ->
-            if (f.name.endsWith('.jar') && f.name != coreName) {
-                Files.copy(f.toPath(), new File(dir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                names.add(f.name)
-            }
-        }
-        copyOwnJar(dir).each { names.add(it) }
-        // 删除上一次同步过、现在已被整合包移除的模组（只删我们自己放过的东西）
-        def manifest = new File(dir, '.dynasty-pack-jars.txt')
-        if (manifest.exists()) {
-            manifest.readLines().findAll { it.endsWith('.jar') && !names.contains(it) }.each { stale ->
-                if (new File(dir, stale).delete()) {
-                    logger.lifecycle("   已移除旧模组: ${stale}")
-                }
-            }
-        }
-        blacklist.each { bad ->
-            def file = new File(dir, bad)
-            if (file.exists() && file.delete()) {
-                logger.lifecycle("   已移除不兼容模组: ${bad}")
-            }
-        }
-        manifest.text = names.join('\n')
-        total = names.size()
-        logger.lifecycle("✅ 已同步 ${names.size()} 个 jar → ${dir}")
+        syncPlayMods(dir, blacklist)
     }
     // 顺带同步整合包实例目录 / also refresh the ready-made instance folder
-    def instanceDir = file('整合包实例/mods')
-    instanceDir.mkdirs()
-    file('modpack/mods').listFiles()?.each { f ->
-        if (f.name.endsWith('.jar') && f.name != coreName) {
-            Files.copy(f.toPath(), new File(instanceDir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
-    }
-    copyOwnJar(instanceDir)
+    syncPlayMods(file('整合包实例/mods'))
 
     // 把 modpack/config 里的配置（FTB 任务书等）同步进游戏目录
     def configSource = file('modpack/config')
@@ -227,14 +219,13 @@ def syncHmcl = {
             logger.lifecycle("✅ 已同步整合包 config → ${target}")
         }
     }
-    return total
 }
 
 /** 只做同步：把最新 jar + 整合包模组刷新进 HMCL 实例 */
 tasks.register('syncHmcl') {
     group = 'dynasty'
     description = '把最新本体 jar 与整合包模组同步进 HMCL 的 Dynasty 实例（含全局 mods）'
-    dependsOn 'build'
+    dependsOn 'build', verifyReleaseCore
     doLast {
         syncHmcl()
     }
@@ -244,10 +235,11 @@ tasks.register('syncHmcl') {
 tasks.register('exportMod') {
     group = 'dynasty'
     description = '导出 Dynasty 模组 jar（build/libs → 桌面/导出/Dynasty模组 + 同步 HMCL 实例）'
-    dependsOn 'build'
+    dependsOn 'build', verifyReleaseCore
     doLast {
         def out = new File(dynastyExportDir, 'Dynasty模组')
         def names = copyOwnJar(out)
+        verifyReleaseCopies(names.collect { name -> new File(out, name) })
         logger.lifecycle("✅ 已导出模组：${out}")
         names.each { logger.lifecycle("   ${it}") }
         syncHmcl()
@@ -259,7 +251,7 @@ tasks.register('exportMod') {
 tasks.register('exportModpack') {
     group = 'dynasty'
     description = '仅导出完整游玩 mrpack、Modrinth 上传 mrpack、CurseForge 上传 ZIP'
-    dependsOn 'build'
+    dependsOn 'build', verifyReleaseCore
     doLast {
         def verificationFailures = []
         stageModpack()
@@ -400,16 +392,14 @@ tasks.register('exportModpack') {
             throw new GradleException("导出自检未通过，未更新桌面成品：${verificationFailures.join('、')}。请查看上方详细信息。")
         }
 
-        def out = new File(dynastyExportDir, 'Dynasty整合包')
-        out.mkdirs()
         def exportNames = [
                 "dynasty-${project.version}.mrpack",
                 "dynasty-${project.version}-modrinth.mrpack",
                 "dynasty-modpack-${project.version}.zip"
         ].collect { it.toString() }
-        exportNames.each { name ->
-            if (!file("dist/${name}").isFile()) throw new GradleException("缺少整合包成品：${name}")
-        }
+        verifyExportedCores(exportNames)
+        def out = new File(dynastyExportDir, 'Dynasty整合包')
+        out.mkdirs()
         // Preserve old generated archives outside the current three-file export.
         def history = new File(dynastyExportDir, "Dynasty整合包历史/${System.currentTimeMillis()}")
         out.listFiles()?.findAll { f ->
@@ -434,27 +424,22 @@ tasks.register('exportModpack') {
 tasks.register('dynastyModpack') {
     group = 'dynasty'
     description = '构建本体 + 生成整合包(dist/) + 组装可直接放进启动器的实例目录（整合包实例/mods）'
-    dependsOn 'build'
+    dependsOn 'build', verifyReleaseCore
     doLast {
         stageModpack()
         def core = coreArchive.get().asFile
         def instanceDir = file('整合包实例/mods')
-        instanceDir.mkdirs()
-        int copied = 0
-        [core.parentFile, file('modpack/mods')].each { dir ->
-            if (dir != null && dir.isDirectory()) {
-                dir.listFiles().each { f ->
-                    if (f.name != core.name && f.name.endsWith('.jar') && !f.name.contains('sources') && !f.name.contains('javadoc')) {
-                        Files.copy(f.toPath(), new File(instanceDir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                        copied++
-                    }
-                }
-            }
-        }
-        copied += copyOwnJar(instanceDir).size()
         runPython('tools/art/make_manual_and_guide.py', ['--core-jar', core.absolutePath])
         runPython('tools/art/make_uploadable_packs.py')
-        logger.lifecycle("✅ 整合包实例已就绪：${instanceDir}（${copied} 个 jar）")
+        verifyExportedCores([
+                "dynasty-${project.version}-manual.zip",
+                "dynasty-${project.version}-complete.zip",
+                "dynasty-${project.version}-complete.mrpack",
+                "dynasty-${project.version}-modrinth.mrpack",
+                "dynasty-modpack-${project.version}.zip"
+        ].collect { it.toString() })
+        syncPlayMods(instanceDir)
+        logger.lifecycle("✅ 整合包实例已就绪：${instanceDir}")
         syncHmcl()
         logger.lifecycle("   把这个目录里的 mods/ 丢进 1.20.1 + Forge 47.4.10 的实例即可开玩。")
         if (org.gradle.internal.os.OperatingSystem.current().isMacOsX()) {
