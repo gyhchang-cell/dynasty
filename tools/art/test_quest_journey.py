@@ -782,6 +782,19 @@ class QuestJourneyTest(unittest.TestCase):
             self.assertEqual('checkmark',q['kind'])
             self.assertIn('本页是阅读教程',' '.join(q['description']))
 
+    def test_paid_repair_is_optional_and_links_back_to_the_roster(self):
+        roster = self.after['1000000000000147']
+        seal = self.after['10000000000000e2']
+        lines = ' '.join(roster['description'])
+        for phrase in ('兵册', '修整兵员', '刀卫收3银币、弩卫4银币、盾卫5银币', '少收一枚银币',
+                       '背包或快捷栏', '「已编入」', '「编入军阵」'):
+            self.assertIn(phrase, lines)
+        for page, destinations in [(roster, {seal['id'], '100000000000013a'}), (seal, {roster['id']})]:
+            links = {json.loads(s)['clickEvent']['value'] for s in page['description'] if s.startswith('{"')}
+            self.assertTrue(destinations <= links)
+            self.assertEqual(self.before[page['id']]['tasks'], page['tasks'])
+            self.assertEqual(self.before[page['id']]['deps'], page['deps'])
+
     def test_army_clear_prose_follows_serialized_detector_without_changing_cod6(self):
         from quest_cod6 import QUESTS
         for qid in QUESTS:

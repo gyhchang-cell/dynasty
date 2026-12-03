@@ -310,7 +310,7 @@ def simplify(q):
     if target=='dynasty:wind_talisman':
         q['description']=[q['description'][0],
             '无序合成：符纸×1＋普通羽毛×2＋丝绸×1 → 御风符×1。',
-            '右键使用：45秒缓降、速度III、跳跃提升II，并推开周围敌人；到期前回到安全平台。',
+            '在开阔平台右键用掉一张，获得45秒缓降、速度III和跳跃提升II。罡风会击飞并伤害周围生物，先离开坐骑和己方部队，再起跳。',
             f'{{image:{ASSET}wind_recipe.png width:220 height:110 align:center fit:true}}']
     if target=='dynasty:altar':
         q.update(title='祭坛 · 建筑装饰',display_title='祭坛 · 建筑装饰')
@@ -446,6 +446,16 @@ def simplify(q):
         q['description'].extend([
             '把兑换好的银币放进背包或快捷栏再购买。钱会在购买时扣除，新兵先进入兵册待命。',
             jump('筹军费 · 银币兑换','100000000000013a')])
+    if q['id']=='1000000000000147':
+        q['description'].extend([
+            '在战区外收阵，等士兵全部归队。把银币放进背包或快捷栏，右键募兵台。切到「兵册」，选中「重伤」兵员，点一次「修整兵员」。刀卫收3银币、弩卫4银币、盾卫5银币；佩戴御玺佩时每人少收一枚银币。',
+            '看到「已编入」就保留阵位；看到「预备」可点「编入军阵」。切到「军阵」核对阵位后再出阵。',
+            jump('补足军费 · 银币兑换', '100000000000013a'),
+            jump('御玺佩 · 修整折扣', '10000000000000e2')])
+    if q['id']=='10000000000000e2':
+        q['description'].extend([
+            '佩戴时，募兵台每修整一名重伤兵少收一枚银币。',
+            jump('虎符调兵 · 在兵册修整伤兵', '1000000000000147')])
     offering_stands = {
         'dynasty:ritual_qinglong': ('东', '青龙鳞'),
         'dynasty:ritual_baihu': ('西', '白虎牙'),

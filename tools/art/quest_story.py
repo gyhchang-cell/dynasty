@@ -305,7 +305,7 @@ def build_source_book():
     ])
     chapter("06 · 九霄试炼", "终点：取得天将令；先改善配装，再挑战高空 Boss。", [
         take("cloud_portal", "准备登天入口和回程入口。"),
-        new('九霄行囊 · 御风','登高前准备缓降和机动手段，遇险先拉开距离。','符纸、两根羽毛和丝绸合成御风符。右键使用可获得45秒缓降、速度III和跳跃提升II，并推开周围敌人；到期前回到安全平台，它不是永久飞行。','dynasty:wind_talisman'),
+        new('九霄行囊 · 御风','登高前准备缓降和机动手段，遇险先拉开距离。','符纸、两根羽毛和丝绸合成御风符。离开坐骑和己方部队后右键用一张，罡风会伤害并击飞周围生物。缓降、速度III和跳跃提升II持续45秒，到期前回到安全平台。','dynasty:wind_talisman'),
         take("jiuxiao", "抵达九霄，先确认站脚点和撤离方向。", "右键九霄传送门进入；准备缓降、搭路方块与归乡符，别直接跳入云海。", kind="dimension"),
         take("entered_jiuxiao", "记录登临九霄。", kind="advancement"),
         take("nine_heaven_general", "检验自己的走位与配装，不是堆击杀数量。", kind="kill", count=1),
@@ -396,7 +396,9 @@ def build_source_book():
                 if short in HINTS:
                     desc.append(HINTS[short])
                 if short == "fire_talisman":
-                    desc.append("御风、隐身、金刚、摄魂是可选消耗品：在 JEI 查看符纸用途可找到配方，不需要额外解锁。")
+                    desc.append("先把火符放进背包登记。对准26格内的地面或墙面右键，用掉一张，在落点周围4.5格内造成伤害并点燃生物8秒。避开村民、坐骑和己方士兵。")
+                if short == "thunder_talisman":
+                    desc.append("瞄准28格内的方块右键，用掉一张。三道闪电标出落点，周围5格内结算一次范围伤害，并使生物缓慢、虚弱。")
             elif q["kind"]=="kill":
                 route = BOSS.get(short) or HUNT_ROUTES.get(short)
                 if route:
