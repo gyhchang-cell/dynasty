@@ -15,6 +15,9 @@ python3 -B tools/cod4/program-release-regression/run_mercury_eligibility_researc
 python3 -B tools/cod4/program-release-regression/run_army_first_kill_research.py
 python3 -B tools/cod4/program-release-regression/audit_army_quest_claims.py
 python3 -B tools/cod4/program-release-regression/run_chensha_claim_research.py
+python3 -B tools/cod4/program-release-regression/run_chensha_claim_reload.py --historical
+python3 -B tools/cod4/program-release-regression/run_chensha_claim_admission.py
+python3 -B tools/cod4/program-release-regression/run_chensha_claim_payloads.py
 python3 -B tools/cod4/program-release-regression/audit_army_death_callbacks.py
 python3 -B tools/cod4/program-release-regression/audit_zhenyuan_reward_save_boundary.py
 python3 -B tools/cod4/program-release-regression/run_army_custody_sequence.py
@@ -35,6 +38,7 @@ python3 -B tools/cod4/program-release-regression/run_army_split_save.py
 - The Mercury eligibility research checks the current shooter filter, the base projectile's saved owner fields and the legacy room loader's treatment of existing progress and reward flags.
 - The army first-kill replay checks rejection before settlement, rejection during transfer, direct inventory receipt and the Sky General's separate advancement. The taskbook audit joins advancement and item nodes to their shipped conditions and checks Chensha's navigation pages.
 - The Chensha claim replay checks participation, the actual defeat transition, ownership and retryable partial delivery with fixture loot. The callback and Zhenyuan audits inspect typed veto plumbing and the native save exception path.
+- The Chensha reload fixture pairs two player snapshots with three dungeon snapshots. `--case mixed_owners` isolates the cut between the two partial deliveries. The public admission fixture checks the restored encounter's dimension, participant and dependency checks. The payload fixture uses a deterministic sample of the published test-binding tables and tracks nested book data and per-item quantities after reloading.
 - The custody sequence replay follows ordinary drops, same-tick commander and boss deaths, the respawn inventory and Clone branches, and controlled late or refused handoffs through the released code.
 - The Bixi audit checks spawn registration, structure and feature data, existing material sources and taskbook consumers. Its companion fixture runs the scan admission prefix, direct placement admission, stored marker and local layout reads, and cross-dimension release against separate in-memory states.
 - The army custody comparison reuses prior pinned evidence and runs the shipped pending-reward codec and inventory transfer instructions. It checks wrong, dead and spectator recipients before replaying a tagged remainder for a replacement player with the same UUID.

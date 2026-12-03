@@ -121,8 +121,8 @@ COD4_OPERATIONS = {
     '清除自身阴气、魂灼，让周围6格范围内亡灵丢失当前目标并后退。',
     '神龛祈福或鬼市小舟请船夫时，手持它右键现场互动点，不要先用掉。'],
  'guide_incense':['搜寻附近法阵遗迹，方向和距离提示持续60秒；换维度后失效，未找到时会提示。'],
- 'silk_pouch':['取得后解锁锦囊槽；打开物品栏的Curios面板，把锦囊拖进锦囊槽。'],
- 'jade_crown':['取得玉冠并达到官阶三阶才解锁玉冠槽；达到三阶也会授予一顶。'],
+ 'silk_pouch':['首次获得锦囊，永久增加一个万能饰品槽。在 Curios 面板把锦囊放入腰带槽或万能饰品槽，即可获得水下呼吸和夜视。'],
+ 'jade_crown':['官阶三阶且持有玉冠时，永久增加一个万能饰品槽。初达三阶时若还没有玉冠，会获赠一顶。玉冠戴在头部饰品槽或万能饰品槽。'],
 }
 COD4_CONSUMABLES = {
  'army_ration','regen_pill','qi_pill','antidote_pill','zhuangyuan_wine',
@@ -538,6 +538,16 @@ def add_operation_steps(chapters):
     herbs = equipment['herb_spot']
     herbs['description'].append(jump('用茶制药 · 药庐备药', supplies['id']))
     supplies['description'].append(jump('准备茶叶 · 林间药庐药草点', herbs['id']))
+    medicine_pages = {q['id']: q for chapter in chapters for q in chapter['quests']
+                      if q['target'] in ('dynasty:healing_salve', 'dynasty:pill_longevity')}
+    first_salve = medicine_pages['1000000000000015']
+    first_salve['description'].append('受伤后按住右键约1.2秒，用掉一份金创药，获得瞬间治疗II。')
+    first_salve['description'].append(jump('用茶一次做两份 · 药庐备药', supplies['id']))
+    longevity = medicine_pages['100000000000002c']
+    longevity['description'].append('已有养元龛时，可用主手右键依次投入两份玉、一枚蟠桃，每次一份。站直，主手空手右键领取一颗长生丹。')
+    longevity['description'].append(jump('养元龛备料 · 蟠桃', '100000000000016d'))
+    medicine_pages['1000000000030008']['description'].append(jump('金创药 · 用法与备药', first_salve['id']))
+    medicine_pages['1000000000030308']['description'].append(jump('长生丹 · 用法与养元龛', longevity['id']))
     gear = equipment['qimen_gear']
     armory = equipment['abandoned_armory']
     armory['description'].append(jump('拆解所得 · 奇门机括', gear['id']))
@@ -671,6 +681,14 @@ def add_operation_steps(chapters):
         if key=='awkward':q['description'].append(f'{{image:{ASSET}brewing.png width:220 height:110 align:center fit:true}}')
         brewing.append(q);previous=q['id']
     c['quests'].extend(brewing)
+    dive = next(q for chapter in chapters for q in chapter['quests'] if q['id'] == '1000000000010007')
+    dive['description'] = [
+        '出发前选一种水下呼吸办法。把锦囊戴进腰带槽或万能饰品槽，等状态栏出现水下呼吸；也可在入水前喝水肺药水。',
+        '酿造台下格放粗制的药水，上格放河豚，左侧用烈焰粉作燃料。水肺药水持续3分钟；再用红石粉酿一次可延长到8分钟。',
+        '带好食物和归乡符再勾选本页。药效快结束时先上浮。',
+        jump('锦囊 · 制作与佩戴', equipment['silk_pouch']['id']),
+        jump('酿造入门 · 粗制药水', next(q['id'] for q in brewing if q.get('journey_potion') == 'minecraft:awkward')),
+    ]
     encounters=byfile['dynasty_cod4_encounters']
     rescue=next(q for q in encounters['quests'] if q.get('cod4_item')=='mortuary_room')
     rescue['description'].append(jump('治疗药水 · 实际酿造方法',brewing[-1]['id']))

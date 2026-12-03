@@ -849,6 +849,30 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertTrue(jade['unverified_source'])
         self.assertIn('生存来源', ' '.join(jade['description']))
 
+    def test_dragon_palace_preparation_leads_to_two_available_breathing_routes(self):
+        from zipfile import ZipFile
+        from gen_curios import SLOT_NAMES
+
+        dive = self.after['1000000000010007']
+        destinations = {json.loads(s)['clickEvent']['value'] for s in dive['description']
+                        if s.startswith('{') and 'change_page' in s}
+        with ZipFile(story.ROOT / 'modpack/mods/dynasty-1.4.0.jar') as installed:
+            milestones = json.loads(installed.read('data/dynasty/curios_progression.json'))
+            for milestone, item, slot in [('cod4_silk', 'silk_pouch', 'belt'), ('cod4_crown', 'jade_crown', 'head')]:
+                quest_id = milestones[milestone]['quest_id']
+                description = ' '.join(self.after[quest_id]['description'])
+                self.assertIn('万能饰品槽', description)
+                self.assertIn(SLOT_NAMES[slot], description)
+                for wrong_slot in ('锦囊槽', '玉冠槽'):
+                    self.assertNotIn(wrong_slot, description)
+                tag = json.loads(installed.read(f'data/curios/tags/items/{slot}.json'))
+                self.assertIn('dynasty:' + item, tag['values'])
+            self.assertIn(milestones['cod4_silk']['quest_id'], destinations)
+        self.assertIn(journey.ident('brewing:awkward'), destinations)
+        instructions = ' '.join(dive['description'])
+        for detail in ('河豚', '烈焰粉', '红石粉', '3分钟', '8分钟'):
+            self.assertIn(detail, instructions)
+
     def test_branch_weapons_rejoin_the_first_upgrade_with_the_shipped_slot_order(self):
         from gen_school_branches import BRANCHES
         from zipfile import ZipFile
