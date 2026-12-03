@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
 """生成整合包：mods / config / modrinth.index.json / curseforge-manifest / 下载脚本（无需联网）。"""
-import json, os, shutil, hashlib
-from export_policy import release_mod
+import argparse, json, os, shutil, hashlib
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from export_policy import release_mod, select_core_jar
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 PACK = os.path.join(ROOT, "modpack")
 MODS = os.path.join(PACK, "mods")
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--core-jar', help='当前 Gradle jar 任务的构建产物')
+args = parser.parse_args()
+with open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8") as properties:
+    mod_version = next(line.split("=", 1)[1].strip() for line in properties
+                       if line.strip().startswith("mod_version="))
+own_source = select_core_jar(ROOT, mod_version, args.core_jar)
+own_jar = own_source.name
 os.makedirs(MODS, exist_ok=True)
 os.makedirs(os.path.join(PACK, "config"), exist_ok=True)
 
@@ -64,16 +74,15 @@ for filename, src, url in PACK_MODS:
     })
     print("pack mod:", filename, files[-1]["fileSize"], "bytes")
 
-own_dir = os.path.join(ROOT, "build/libs")
-with open(os.path.join(ROOT, "gradle.properties"), encoding="utf-8") as properties:
-    mod_version = next(line.split("=", 1)[1].strip() for line in properties
-                       if line.strip().startswith("mod_version="))
-# Test helpers, sources and development jars must never replace the release core.
-own_jar = "dynasty-%s.jar" % mod_version
-own_source = os.path.join(own_dir, own_jar)
-if not os.path.isfile(own_source):
-    raise FileNotFoundError("Run ./gradlew build first: " + own_source)
-shutil.copy2(own_source, os.path.join(MODS, own_jar))
+destination = os.path.join(MODS, own_jar)
+if not os.path.exists(destination) or not os.path.samefile(own_source, destination):
+    with NamedTemporaryFile(dir=MODS, prefix='.dynasty-core-', delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        shutil.copy2(own_source, temporary)
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
 print("pack mod:", own_jar, "(dynasty core)")
 
 index = {

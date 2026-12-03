@@ -13,7 +13,7 @@ import re
 import tempfile
 import zipfile
 
-from export_policy import release_config, release_mod
+from export_policy import release_config, release_mod, select_core_jar
 from verify_modpack import check
 
 REQUIRED = (
@@ -37,16 +37,14 @@ def digest(path, algorithm='sha256'):
     return result.hexdigest()
 
 
-def export(root, mrpack_only=False):
+def export(root, mrpack_only=False, core_jar=None):
     root = Path(root).resolve()
     properties = (root / 'gradle.properties').read_text(encoding='utf-8')
     match = re.search(r'^mod_version\s*=\s*([\w.+-]+)\s*$', properties, re.M)
     if not match:
         raise ValueError('gradle.properties 缺少合法 mod_version')
     version = match.group(1)
-    own = root / 'build/libs' / ('dynasty-' + version + '.jar')
-    if not own.is_file():
-        raise ValueError('缺少最新构建产物，请先运行 ./gradlew build: ' + str(own))
+    own = select_core_jar(root, version, core_jar)
     mods = root / 'modpack/mods'
     records = {}
     for filename in ('ftb_mods.json', 'qol_mods.json'):
@@ -244,10 +242,11 @@ def export(root, mrpack_only=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument('--core-jar', type=Path, help='使用指定的本体构建产物')
     parser.add_argument('--mrpack-only', action='store_true', help='只导出完整 mrpack，不生成手动包或完整 ZIP')
     args = parser.parse_args()
     try:
-        export(args.root, mrpack_only=args.mrpack_only)
+        export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         parser.exit(1, 'FTB 完整包导出失败: ' + str(error) + '\n')
 

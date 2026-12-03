@@ -12,3 +12,14 @@ def release_mod(filename):
 def release_config(relative):
     name = str(relative).replace('\\', '/').lower()
     return not (name.startswith(('worldedit/', 'prefab/')) or name.startswith(('worldedit.', 'prefab-', 'prefab.')))
+
+
+def select_core_jar(root, version, core_jar=None):
+    """Use the current build's archive, or build/libs for a standalone export."""
+    name = f'dynasty-{version}.jar'
+    path = Path(core_jar) if core_jar is not None else Path(root) / 'build/libs' / name
+    if path.name != name:
+        raise ValueError(f'本体文件名应为 {name}：{path}')
+    if not path.is_file():
+        raise ValueError(f'缺少最新构建产物：{path}')
+    return path

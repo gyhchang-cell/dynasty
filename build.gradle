@@ -1,3 +1,7 @@
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 plugins {
     id 'eclipse'
     id 'idea'
@@ -65,22 +69,38 @@ def dynastyHome = System.getProperty('user.home')
 def dynastyExportDir = file("${dynastyHome}/Desktop/导出")
 def hmclGameDir = file("${dynastyHome}/Public/.minecraft")
 
-/** 把 build/libs 里的本体 jar 复制到某目录，返回文件名 / copies the mod jar into a folder */
+def coreArchive = tasks.named('jar', Jar).flatMap { it.archiveFile }
+
 def copyOwnJar = { File targetDir ->
+    def source = coreArchive.get().asFile
+    if (!source.isFile()) throw new GradleException("找不到本次构建产物：${source}")
     targetDir.mkdirs()
-    def jars = file('build/libs').listFiles()?.findAll {
-        it.name == "dynasty-${mod_version}.jar"
+    def target = new File(targetDir, source.name).toPath()
+    if (Files.exists(target) && Files.isSameFile(source.toPath(), target)) return [source.name]
+    def temporary = Files.createTempFile(targetDir.toPath(), '.dynasty-core-', '.tmp')
+    try {
+        Files.copy(source.toPath(), temporary, StandardCopyOption.REPLACE_EXISTING)
+        try {
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    } finally {
+        Files.deleteIfExists(temporary)
     }
-    jars?.each { new File(targetDir, it.name).bytes = it.bytes }
-    return jars?.collect { it.name } ?: []
+    return [source.name]
 }
 
-def runPython = { String script ->
+def runPython = { String script, List<String> arguments = [] ->
     def f = file(script)
     if (!f.exists()) {
         throw new GradleException("缺少打包脚本：${script}")
     }
-    exec { commandLine 'python3', f.absolutePath }
+    exec { commandLine(['python3', f.absolutePath] + arguments) }
+}
+
+def stageModpack = {
+    runPython('tools/art/make_modpack.py', ['--core-jar', coreArchive.get().asFile.absolutePath])
 }
 
 def openDir = { File dir ->
@@ -128,13 +148,14 @@ def syncHmcl = {
                      'InventoryProfilesNext-forge-1.20-1.10.20.jar',
                      'libIPN-forge-1.20-4.0.2.jar']
 
+    def coreName = coreArchive.get().asFile.name
     int total = 0
     modTargets.unique().each { dir ->
         dir.mkdirs()
         def names = [] as Set
         file('modpack/mods').listFiles()?.each { f ->
-            if (f.name.endsWith('.jar')) {
-                new File(dir, f.name).bytes = f.bytes
+            if (f.name.endsWith('.jar') && f.name != coreName) {
+                Files.copy(f.toPath(), new File(dir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
                 names.add(f.name)
             }
         }
@@ -162,8 +183,8 @@ def syncHmcl = {
     def instanceDir = file('整合包实例/mods')
     instanceDir.mkdirs()
     file('modpack/mods').listFiles()?.each { f ->
-        if (f.name.endsWith('.jar')) {
-            new File(instanceDir, f.name).bytes = f.bytes
+        if (f.name.endsWith('.jar') && f.name != coreName) {
+            Files.copy(f.toPath(), new File(instanceDir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
     copyOwnJar(instanceDir)
@@ -241,7 +262,7 @@ tasks.register('exportModpack') {
     dependsOn 'build'
     doLast {
         def verificationFailures = []
-        runPython('tools/art/make_modpack.py')
+        stageModpack()
         exec {
             commandLine 'python3', file('tools/art/make_uploadable_packs.py').absolutePath,
                     '--modrinth-filename', "dynasty-${project.version}-modrinth.mrpack", '--bundle-ftb'
@@ -415,20 +436,23 @@ tasks.register('dynastyModpack') {
     description = '构建本体 + 生成整合包(dist/) + 组装可直接放进启动器的实例目录（整合包实例/mods）'
     dependsOn 'build'
     doLast {
+        stageModpack()
+        def core = coreArchive.get().asFile
         def instanceDir = file('整合包实例/mods')
         instanceDir.mkdirs()
         int copied = 0
-        [file('build/libs'), file('modpack/mods')].each { dir ->
+        [core.parentFile, file('modpack/mods')].each { dir ->
             if (dir != null && dir.isDirectory()) {
                 dir.listFiles().each { f ->
-                    if (f.name.endsWith('.jar') && !f.name.contains('sources') && !f.name.contains('javadoc')) {
-                        new File(instanceDir, f.name).bytes = f.bytes
+                    if (f.name != core.name && f.name.endsWith('.jar') && !f.name.contains('sources') && !f.name.contains('javadoc')) {
+                        Files.copy(f.toPath(), new File(instanceDir, f.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
                         copied++
                     }
                 }
             }
         }
-        ['tools/art/make_modpack.py', 'tools/art/make_manual_and_guide.py',
+        copied += copyOwnJar(instanceDir).size()
+        ['tools/art/make_manual_and_guide.py',
          'tools/art/make_uploadable_packs.py'].each { script -> runPython(script) }
         logger.lifecycle("✅ 整合包实例已就绪：${instanceDir}（${copied} 个 jar）")
         syncHmcl()

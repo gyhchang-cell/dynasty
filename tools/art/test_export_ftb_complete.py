@@ -2,6 +2,9 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -38,6 +41,48 @@ class CompletePackTest(unittest.TestCase):
         with zipfile.ZipFile(path, 'w') as jar:
             jar.writestr('META-INF/mods.toml',
                          '[[mods]]\nmodId="' + mod_id + '"\nversion="1.0"\n' + extra)
+
+    def test_stage_and_full_pack_select_the_same_build_archive(self):
+        isolated = self.root / 'isolated build/libs' / self.core.name
+        isolated.parent.mkdir(parents=True)
+        self.jar(isolated, 'dynasty', '# isolated build with different bytes')
+        stale = self.core.read_bytes()
+        staging = self.root / 'modpack/mods' / self.core.name
+        staging.write_bytes(stale)
+        scripts = self.root / 'tools/art'
+        for name in ('make_modpack.py', 'export_policy.py'):
+            shutil.copyfile(Path(__file__).with_name(name), scripts / name)
+        libs = self.root / 'libs'
+        libs.mkdir()
+        staging_dependencies = ('curios-forge-5.14.1+1.20.1.jar', 'jei-1.20.1-forge-15.59.0.210.jar',
+                                'armorpointspp-forge-1.20-3.1.1.jar', 'PuzzlesLib-v8.1.33-1.20.1-Forge.jar')
+        for name in staging_dependencies:
+            self.jar(libs / name, 'test_dependency')
+        # These are synthetic staging inputs. The full-pack check uses its own lock below.
+        lock = scripts / 'ftb_mods.json'
+        saved_lock = lock.read_bytes()
+        lock.write_text('[]')
+        stage = [sys.executable, str(scripts / 'make_modpack.py'), '--core-jar']
+        subprocess.run([*stage, str(isolated)], cwd=self.root, check=True, capture_output=True)
+        self.assertEqual(staging.read_bytes(), isolated.read_bytes())
+        self.assertEqual(self.core.read_bytes(), stale)
+        for name in staging_dependencies:
+            (staging.parent / name).unlink()
+        lock.write_bytes(saved_lock)
+        output = export(self.root, mrpack_only=True, core_jar=staging)
+        with zipfile.ZipFile(output) as archive:
+            self.assertEqual(isolated.read_bytes(), archive.read('overrides/mods/' + self.core.name))
+        isolated.unlink()
+        failure = subprocess.run([*stage, str(isolated)], cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(0, failure.returncode)
+        self.assertIn('缺少最新构建产物', failure.stderr)
+        self.assertNotEqual(staging.read_bytes(), stale)
+        previous = output.read_bytes()
+        with self.assertRaisesRegex(ValueError, '缺少最新构建产物'):
+            export(self.root, mrpack_only=True, core_jar=isolated)
+        with self.assertRaisesRegex(ValueError, '文件名'):
+            export(self.root, mrpack_only=True, core_jar=self.root/'modpack/mods/dynasty-1.3.0.jar')
+        self.assertEqual(previous, output.read_bytes())
 
     def test_complete_pack_keeps_quests_and_fresh_core(self):
         output = export(self.root)

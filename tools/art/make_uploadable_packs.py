@@ -93,7 +93,7 @@ full_snapshot = None
 if args.bundle_ftb and args.platform in ('both', 'modrinth'):
     from export_ftb_complete import export
     # Validates locked FTB jars, transitive dependencies, current core and quests.
-    full_snapshot = export(ROOT, mrpack_only=True)
+    full_snapshot = export(ROOT, mrpack_only=True, core_jar=OURS)
 
 
 CF_README = """Dynasty 王朝 整合包 1.4.0（平衡重制）
