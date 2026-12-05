@@ -48,6 +48,7 @@ public final class DynastyContent {
         DynastyManual.ITEMS.register(modEventBus);
         DynastyEffects.EFFECTS.register(modEventBus);
         DynastyTabs.TABS.register(modEventBus);
+        TianyunBanner.PATTERNS.register(modEventBus);
         com.dynasty.entity.DynastyEntities.ENTITIES.register(modEventBus);
         com.dynasty.blueprint.BlueprintEntities.register(modEventBus);
         com.dynasty.blueprint.elite.EliteContent.register(modEventBus);
