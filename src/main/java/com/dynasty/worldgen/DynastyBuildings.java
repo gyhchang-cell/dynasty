@@ -1,6 +1,11 @@
 package com.dynasty.worldgen;
 
 import com.dynasty.DynastyBlocks;
+import com.dynasty.TianyunBanner;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.WallBannerBlock;
+import net.minecraft.world.level.block.entity.BannerBlockEntity;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -277,6 +282,19 @@ public final class DynastyBuildings {
             DynastyFeaturePlacement.setBlock(level, new BlockPos(x + w / 2, y + 2, z + d / 2), lantern(), 2);
         }
 
+        private void hang(WorldGenLevel level, BlockPos pos, Direction facing, TianyunBanner style) {
+            if (!DynastyFeaturePlacement.fits(level, pos.getX(), pos.getY(), pos.getZ(),
+                    pos.getX(), pos.getY(), pos.getZ()) || !level.isEmptyBlock(pos)) return;
+            BlockState banner = Blocks.WHITE_WALL_BANNER.defaultBlockState().setValue(WallBannerBlock.FACING, facing);
+            if (banner.canSurvive(level, pos) && DynastyFeaturePlacement.setBlock(level, pos, banner, 2)
+                    && level.getBlockEntity(pos) instanceof BannerBlockEntity entity) {
+                var stack = style.stack();
+                entity.load(BlockItem.getBlockEntityData(stack));
+                entity.setCustomName(stack.getHoverName());
+                entity.setChanged();
+            }
+        }
+
         @Override
         public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
             WorldGenLevel level = ctx.level();
@@ -296,6 +314,12 @@ public final class DynastyBuildings {
             house(level, origin.getX() - 7, origin.getZ() - 7, y, 5, 5);
             house(level, origin.getX() + 2, origin.getZ() - 7, y, 5, 4);
             house(level, origin.getX() - 7, origin.getZ() + 2, y, 4, 5);
+            BlockPos courtyard = new BlockPos(origin.getX(), y + 3, origin.getZ());
+            hang(level, courtyard.offset(-6, 0, -1), Direction.SOUTH, TianyunBanner.TRUST);
+            hang(level, courtyard.offset(-3, 0, -1), Direction.SOUTH, TianyunBanner.PLEDGE);
+            hang(level, courtyard.offset(3, 0, -2), Direction.SOUTH, TianyunBanner.ESCORT);
+            hang(level, courtyard.offset(6, 0, -2), Direction.SOUTH, TianyunBanner.SEAL);
+            hang(level, courtyard.offset(-2, 0, 4), Direction.EAST, TianyunBanner.PENNANT);
             DynastyFeaturePlacement.setBlock(level, new BlockPos(origin.getX() + 3, y, origin.getZ() + 3),
                     Blocks.WATER.defaultBlockState(), 2);
             for (int[] c : new int[][]{{2, 2}, {2, 4}, {4, 2}, {4, 4}}) {

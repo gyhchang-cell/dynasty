@@ -60,7 +60,7 @@ public class DynastyTabs {
                 output.accept(DynastyBlocks.PEARL_SAND.get());
                 output.accept(DynastyBlocks.CRIMSON_PILLAR.get());
                 output.accept(DynastyBlocks.IMPERIAL_LANTERN.get());
-                output.accept(TianyunBanner.stack());
+                TianyunBanner.STYLES.forEach(style -> output.accept(style.stack()));
 
                 // 货币 / currency
                 output.accept(DynastyItems.COPPER_COIN.get());

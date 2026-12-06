@@ -11,21 +11,32 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 
-final class TianyunBanner {
+public final class TianyunBanner {
     static final DeferredRegister<BannerPattern> PATTERNS =
             DeferredRegister.create(Registries.BANNER_PATTERN, Dynasty.MODID);
-    private static final RegistryObject<BannerPattern> ESCORT = PATTERNS.register(
-            "tianyun_escort", () -> new BannerPattern("dynasty:tianyun_escort"));
+    public static final TianyunBanner ESCORT = new TianyunBanner("escort");
+    public static final TianyunBanner SEAL = new TianyunBanner("seal");
+    public static final TianyunBanner PENNANT = new TianyunBanner("pennant");
+    public static final TianyunBanner TRUST = new TianyunBanner("trust");
+    public static final TianyunBanner PLEDGE = new TianyunBanner("pledge");
+    static final java.util.List<TianyunBanner> STYLES = java.util.List.of(ESCORT, SEAL, PENNANT, TRUST, PLEDGE);
 
-    private TianyunBanner() {}
+    private final RegistryObject<BannerPattern> pattern;
+    private final String itemName;
 
-    static ItemStack stack() {
+    private TianyunBanner(String style) {
+        String id = "tianyun_" + style;
+        pattern = PATTERNS.register(id, () -> new BannerPattern(Dynasty.MODID + ":" + id));
+        itemName = "item.dynasty." + id + "_banner";
+    }
+
+    public ItemStack stack() {
         var stack = new ItemStack(Items.WHITE_BANNER);
         var data = new net.minecraft.nbt.CompoundTag();
         data.put("Patterns", new BannerPattern.Builder()
-                .addPattern(ESCORT.getHolder().orElseThrow(), DyeColor.WHITE).toListTag());
+                .addPattern(pattern.getHolder().orElseThrow(), DyeColor.WHITE).toListTag());
         BlockItem.setBlockEntityData(stack, BlockEntityType.BANNER, data);
-        stack.setHoverName(Component.translatable("item.dynasty.tianyun_escort_banner"));
+        stack.setHoverName(Component.translatable(itemName));
         return stack;
     }
 }

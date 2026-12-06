@@ -224,11 +224,13 @@ def export(root, mrpack_only=False, core_jar=None):
     )
     dist = root / 'dist'
     dist.mkdir(exist_ok=True)
+    shader_lock = root / 'tools/art/client_shader_files.json'
+    client_files = json.loads(shader_lock.read_text(encoding='utf-8')) if shader_lock.is_file() else []
     index = {
         'formatVersion': 1, 'game': 'minecraft', 'versionId': version,
         'name': 'Dynasty 王朝 · FTB 完整游玩包',
         'summary': '本地完整客户端包：包含 FTB 任务、连锁采掘、前置和任务章节。',
-        'files': [],
+        'files': client_files,
         'dependencies': {'minecraft': '1.20.1', 'forge': '47.4.10'},
     }
     manifest = {
