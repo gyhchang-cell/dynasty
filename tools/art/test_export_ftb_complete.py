@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+from copy_release_archives import copy_archive
 from export_ftb_complete import REQUIRED, export
 import export_ftb_complete
 
@@ -63,6 +64,33 @@ class CompletePackTest(unittest.TestCase):
                 self.assertTrue(names.isdisjoint(excluded))
                 self.assertIn('quest-addon.jar', names)
                 self.assertIn(self.core.name, names)
+
+    def test_reexport_detaches_existing_hard_link(self):
+        destination = self.root / 'published' / self.core.name
+        destination.parent.mkdir()
+        os.link(self.core, destination)
+        original = self.core.read_bytes()
+        copy_archive(self.core, destination)
+        self.assertFalse(destination.samefile(self.core))
+        self.assertEqual(destination.read_bytes(), original)
+        destination.write_bytes(b'edited')
+        self.assertEqual(self.core.read_bytes(), original)
+
+    def test_client_size_uses_effective_client_paths(self):
+        pack = self.root / 'sample.mrpack'
+        entries = [{'path': 'mods/test.jar', 'fileSize': 1000000},
+                   {'path': 'mods/optional.jar', 'fileSize': 2000000, 'env': {'client': 'optional'}},
+                   {'path': 'mods/server.jar', 'fileSize': 3000000, 'env': {'client': 'unsupported'}}]
+        with zipfile.ZipFile(pack, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('modrinth.index.json', json.dumps({'files': entries}))
+            archive.writestr('overrides/mods/test.jar', bytes(20000))
+            archive.writestr('client-overrides/mods/test.jar', bytes(30000))
+            archive.writestr('server-overrides/mods/test.jar', bytes(40000))
+        with patch('builtins.print') as output:
+            export_ftb_complete.report_client_size(pack)
+        report = output.call_args.args[0]
+        self.assertIn('导入所需外部文件 1.00', report)
+        self.assertIn('安装文件 0.03', report)
 
     def test_stage_and_full_pack_select_the_same_build_archive(self):
         isolated = self.root / 'isolated build/libs' / self.core.name

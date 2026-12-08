@@ -78,6 +78,26 @@ def verify_saved_payload(path):
     return len(receipt['files'])
 
 
+def report_client_size(path):
+    """Count client install paths once. Nested mod jars remain packed on disk."""
+    if path.suffix != '.mrpack':
+        return
+    with zipfile.ZipFile(path) as archive:
+        index = json.loads(archive.read('modrinth.index.json'))
+        installed = {entry['path']: entry['fileSize'] for entry in index['files']
+                     if entry.get('env', {}).get('client', 'required') == 'required'}
+        downloads = sum(installed.values())
+        for prefix in ('overrides/', 'client-overrides/'):
+            for member in archive.infolist():
+                if member.filename.startswith(prefix) and not member.is_dir():
+                    installed[member.filename[len(prefix):]] = member.file_size
+    archive_size = path.stat().st_size
+    print(f'玩家体积（十进制 MB）：归档 {archive_size / 1e6:.2f}，'
+          f'导入所需外部文件 {downloads / 1e6:.2f}，'
+          f'无缓存下载合计 {(archive_size + downloads) / 1e6:.2f}，'
+          f'安装文件 {sum(installed.values()) / 1e6:.2f}（另计游戏与 Forge 运行库）。')
+
+
 @contextmanager
 def publish_lock(path):
     # The file stays in the project's build directory so all exporters lock the same inode.
@@ -286,6 +306,7 @@ def export(root, mrpack_only=False, core_jar=None):
         publish_exports(prepared, dist, work / '.dynasty-ftb-export.lock')
     for path in prepared:
         print('FTB 完整包已生成:', dist / path.name)
+        report_client_size(dist / path.name)
     print('任务章节:', len(chapters), '；模组:', sum(n.startswith('mods/') for n in sources))
     return dist / name
 
@@ -301,6 +322,7 @@ def main():
         if args.verify_only:
             count = verify_saved_payload(args.verify_only)
             print(f'已核对本地包的 {count} 项文件大小和 SHA-256')
+            report_client_size(args.verify_only)
         else:
             export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
