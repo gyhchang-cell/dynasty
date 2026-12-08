@@ -150,7 +150,7 @@ def publish_exports(prepared, dist, lock):
         shutil.rmtree(backup)
 
 
-def export(root, mrpack_only=False, core_jar=None):
+def export(root, mrpack_only=False, core_jar=None, compact_textures=False):
     root = Path(root).resolve()
     properties = (root / 'gradle.properties').read_text(encoding='utf-8')
     match = re.search(r'^mod_version\s*=\s*([\w.+-]+)\s*$', properties, re.M)
@@ -158,6 +158,21 @@ def export(root, mrpack_only=False, core_jar=None):
         raise ValueError('gradle.properties 缺少合法 mod_version')
     version = match.group(1)
     own = select_core_jar(root, version, core_jar)
+    if compact_textures:
+        from compact_core_textures import compact_core
+        executable = shutil.which('oxipng')
+        if executable is None:
+            raise ValueError('无损压缩需要 oxipng，请加入 PATH')
+        work = root / 'build'
+        work.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='compact-core-', dir=work) as directory:
+            candidate = Path(directory) / own.name
+            compact_core(own, candidate, executable)
+            return write_export(root, version, candidate, mrpack_only)
+    return write_export(root, version, own, mrpack_only)
+
+
+def write_export(root, version, own, mrpack_only):
     mods = root / 'modpack/mods'
     records = {}
     for filename in ('ftb_mods.json', 'qol_mods.json'):
@@ -315,6 +330,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument('--core-jar', type=Path, help='使用指定的本体构建产物')
+    parser.add_argument('--compact-textures', action='store_true', help='用 oxipng 和 Pillow 无损压缩成品贴图并逐像素核对')
     parser.add_argument('--mrpack-only', action='store_true', help='只导出完整 mrpack，不生成手动包或完整 ZIP')
     parser.add_argument('--verify-only', type=Path, metavar='ARCHIVE', help='只读核对本地完整包内清单与实际文件')
     args = parser.parse_args()
@@ -324,7 +340,7 @@ def main():
             print(f'已核对本地包的 {count} 项文件大小和 SHA-256')
             report_client_size(args.verify_only)
         else:
-            export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar)
+            export(args.root, mrpack_only=args.mrpack_only, core_jar=args.core_jar, compact_textures=args.compact_textures)
     except (OSError, ValueError, KeyError, zipfile.BadZipFile) as error:
         parser.exit(1, 'FTB 完整包校验或导出失败: ' + str(error) + '\n')
 
