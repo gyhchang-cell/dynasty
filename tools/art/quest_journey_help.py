@@ -517,7 +517,7 @@ def simplify(q):
     if q['id']=='1000000000090032':
         q['unverified_source'] = True
         q['description'].append('四座供台点亮约4.5秒后，中央才可献祭。需另备一枚天命玉；当前整合包尚未确认其生存来源。手上没有玉时可先做其他讨伐。')
-        q['description'].append(jump('转去地府讨伐九尾狐', '100000000009003d'))
+        q['description'].append(jump('完成「乱世初征 · 叛将」后可接：讨伐九尾狐', '100000000009003d'))
     if target=='dynasty:ritual_final_offering':
         q['description'].append('主手持一枚天命玉右键中央底座，由这位玩家开启终战。献祭后留在中央64格内，保持存活并让祭坛区块加载；约12秒后开始转场。')
     if target == 'dynasty:talisman_paper' and not q.get('for_quest'):
