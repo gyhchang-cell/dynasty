@@ -115,6 +115,9 @@ public class SecondaryMob extends PathfinderMob implements GeoEntity {
         if(getPersistentData().hasUUID("cod4Summoner")) {
             var owner=getPersistentData().getUUID("cod4Summoner");
             if(other.getUUID().equals(owner) || other.getPersistentData().hasUUID("cod4Summoner") && other.getPersistentData().getUUID("cod4Summoner").equals(owner))return true;
+            // A charge or hold keeps its own target after the AI target is cleared.
+            var summoner=level().getPlayerByUUID(owner);
+            if(summoner!=null && (summoner.isAlliedTo(other) || other.isAlliedTo(summoner)))return true;
         }
         return super.isAlliedTo(other);
     }

@@ -83,9 +83,16 @@ OPCODES = {
     "invokespecial": 0xB7, "invokestatic": 0xB8, "invokeinterface": 0xB9,
     "invokedynamic": 0xBA, "new": 0xBB, "checkcast": 0xC0, "dup": 0x59,
 }
+
+
+def integer_remainder(left, right):
+    remainder = abs(left) % abs(right)
+    return -remainder if left < 0 else remainder
+
+
 BINARY = {
-    0x60: operator.add, 0x63: operator.add, 0x65: operator.sub,
-    0x6F: operator.truediv, 0x71: operator.mod, 0x78: operator.lshift,
+    0x60: operator.add, 0x63: operator.add, 0x64: operator.sub, 0x65: operator.sub,
+    0x6B: operator.mul, 0x6F: operator.truediv, 0x70: integer_remainder, 0x71: operator.mod, 0x78: operator.lshift,
     0x7E: operator.and_, 0x80: operator.or_,
 }
 COMPARISONS = (operator.eq, operator.ne, operator.lt, operator.ge, operator.gt, operator.le)
