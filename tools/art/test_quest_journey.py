@@ -13,6 +13,7 @@ def migrated_deps(deps, old, quest_id=None):
         '1000000000000044': ('10d35d297d64c3d7', []),
         '1000000000070071': ('10d3cd9f85e673b6', ['1000000000070070']),
         '1000000000070074': ('10d3f047398de5b7', ['1000000000000193']),
+        '1000000000070075': ('1000000000070074', ['1000000000000193']),
         '10000000000000ca': ('10d324594efee4a2', []),
         '1000000000070064': ('10d335d1d7aed544', ['10000000000001db']),
         '1000000000030009': ('10d3a5c20e238e3e', ['1000000000030000']),
@@ -1072,6 +1073,22 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertEqual(ingredients('fox_spirit_pendant'), common | {'dynasty:fox_tail'})
         self.assertIn('玉币', ' '.join(self.after['10d35164fa4cf966']['description']))
         self.assertIn('赤狐尾须', ' '.join(self.after['10d3a0313a5ceb9c']['description']))
+
+    def test_houyi_smithing_route_skips_the_workbench_only_bow(self):
+        prep = self.after['1000000000070074']
+        final = self.after['1000000000070075']
+        self.assertEqual(final['deps'], prep['deps'])
+        routes = [line for line in final['description'] if ' → ' in line]
+        self.assertEqual(len(routes), 2)
+        self.assertIn('天狼弓', routes[0])
+        self.assertIn('龙吟弓', routes[1])
+        self.assertNotIn('天狼弓', routes[1])
+        for target in ('dynasty:juque_sword', 'dynasty:shenbi_bow', 'dynasty:hunyuan_staff'):
+            catalogue, = (q for q in self.after.values() if q['target'] == target
+                          and q['role'] == 'optional' and q['section'] == 'dynasty_c3')
+            equations = [line for line in catalogue['description'] if ' → ' in line]
+            self.assertEqual(len(equations), 3)
+            self.assertEqual(sum('锻造台（从左到右）' in line for line in equations), 2)
 
     def test_matching_embedded_cores_share_a_check_but_changed_bytes_are_revalidated(self):
         from hashlib import sha256

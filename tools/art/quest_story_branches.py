@@ -31,7 +31,10 @@ def add_branches(chapters,recipes,name):
             for si,(target,title,how) in enumerate(steps):
                 count={'minecraft:arrow':32,'minecraft:scaffolding':16,'minecraft:bread':8,'minecraft:ladder':12}.get(target,1)
                 q=node(0x70000+ci*16+lane*4+si,title,'item',target,how,how,count=count,xp=15,role='chapter_branch')
-                q.update(deps=[parent['id']],subtitle=label+'支路',x=spine[anchor]['x']+si*1.5,y=-3.0 if lane==0 else 3.0)
+                # Tianlang is only an ingredient of the workbench Houyi bow.
+                # A player taking the smithing route can start at the same chapter entrance.
+                prerequisite = spine[anchor] if target == 'dynasty:houyi_bow' else parent
+                q.update(deps=[prerequisite['id']],subtitle=label+'支路',x=spine[anchor]['x']+si*1.5,y=-3.0 if lane==0 else 3.0)
                 add_recipe(q,recipes,name)
                 c['quests'].append(q)
                 parent=q

@@ -158,6 +158,7 @@ OPTIONAL_MATERIAL_ROUTES = {
     '1000000000000044': ('xuanwu_blade', 'evolve_guard_3'),
     '1000000000070071': ('tianzi_sword', 'evolve_sword_3'),
     '1000000000070074': ('tianlang_bow', 'evolution_path_archer_tianlang'),
+    '1000000000070075': ('houyi_bow', 'evolve_archer_3'),
     '1000000000000006': STEEL_RECIPES,
     '10000000000000ca': ('fox_tail_charm', 'cod4/fox_charm'),
     '1000000000070064': ('sea_pearl', 'cod4/kappa_pearl'),
@@ -167,19 +168,26 @@ OPTIONAL_MATERIAL_ROUTES = {
 }
 
 
-def material_route_lines(q):
-    from quest_story import recipe_index
-    recipes = {r['id']: r for r in recipe_index()[q['target']]}
-    uses_smithing = any(r['type'] == 'minecraft:smithing_transform' for r in recipes.values())
+def material_route_lines(q, item_recipes):
+    route_ids = OPTIONAL_MATERIAL_ROUTES.get(q['id'])
+    if route_ids is None and (q.get('section') != 'dynasty_c3' or q['role'] != 'optional' or q['kind'] != 'item'):
+        return []
+    recipes = {r['id']: r for r in item_recipes}
+    smithing = [r['id'] for r in item_recipes if r['type'] == 'minecraft:smithing_transform']
+    if route_ids is None:
+        crafting = [r['id'] for r in item_recipes if r['type'] in {'minecraft:crafting_shaped', 'minecraft:crafting_shapeless'}]
+        if not crafting or not smithing:
+            return []
+        route_ids = crafting + smithing
     lines = []
-    for recipe_id in OPTIONAL_MATERIAL_ROUTES[q['id']]:
+    for recipe_id in route_ids:
         if recipe_id == 'minecraft:arrow':
             line = '从上到下竖排燧石、木棍、羽毛，各一份做四支箭；做两次即可备齐八支。'
         else:
             recipe = recipes[recipe_id]
             ingredients = '＋'.join(display_name(k) + '×' + str(n) for k, n in recipe['ingredients'].items())
             line = f"{ingredients} → {display_name(q['target'])}×{recipe['output']}。"
-            if uses_smithing:
+            if smithing:
                 station = '锻造台（从左到右）' if recipe['type'] == 'minecraft:smithing_transform' else '工作台'
                 line = station + '：' + line
         lines.append(('或：' if lines else '') + line)
@@ -286,7 +294,7 @@ def item_requirements(tasks):
         if item and count:amounts.append((item[1],int(count[1])))
     return amounts
 
-def simplify(q):
+def simplify(q, recipes):
     from boss_quest_guides import jump
     from quest_journey import ASSET,clean
     lines=q['description'];target=q['target']
@@ -537,8 +545,9 @@ def simplify(q):
         q['description'].append(source_hint(target))
     if q['id'] == '1000000000030306':
         q['description'].append('从零备料时带一张纸、两份朱砂。用掉一份朱砂做符纸，另一份留在背包里登记。')
-    if q['id'] in OPTIONAL_MATERIAL_ROUTES:
-        q['description'] = [s for s in q['description'] if '→' not in s] + material_route_lines(q)
+    routes = material_route_lines(q, recipes.get(target, ()))
+    if routes:
+        q['description'] = [s for s in q['description'] if '→' not in s] + routes
     if target == 'dynasty:fox_tail':
         if not q.get('for_quest'):
             q['description'] = [q['description'][0], source_hint(target)]
@@ -591,7 +600,7 @@ def simplify(q):
     if q['id']=='1000000000030208':
         q.update(title='靶场准备 · 标靶×1',display_title='靶场准备 · 标靶×1',subtitle='持有检测 · 搭建可自由练习')
 
-def add_operation_steps(chapters):
+def add_operation_steps(chapters, recipes):
     from quest_journey import node,ASSET
     from boss_quest_guides import jump
     byfile={c['file']:c for c in chapters}
@@ -668,8 +677,6 @@ def add_operation_steps(chapters):
     gear['description'].append(jump('探索取材 · 沙海商旅院废弃军械', armory['id']))
     # These are optional book links. Learning a use for a component should
     # never require turning it in or completing an extra save-dependent task.
-    from quest_story import recipe_index
-    recipes = recipe_index()
     for item in ('repeating_crossbow', 'siege_crossbow', 'rope_dart', 'flying_claw',
                  'meteor_hammer', 'mandarin_duck_axe', 'repeating_bolt', 'heavy_bolt'):
         page = equipment[item]

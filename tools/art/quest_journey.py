@@ -160,10 +160,12 @@ def concise(q):
     if q['target'].startswith('guide:slot_'):picture='curios'
     if picture:q['description'].append(f'{{image:{ASSET}{picture}.png width:220 height:110 align:center fit:true}}')
 
-def preparations(source):
+def preparations(source, recipes=None):
     from quest_journey_help import OPTIONAL_MATERIAL_ROUTES
     from quest_story import recipe_index,name
-    recipes=recipe_index();added=[]
+    if recipes is None:
+        recipes=recipe_index()
+    added=[]
     locked=json.loads(Path(__file__).with_name('quest_journey_preparations.json').read_text())['parents']
     # Reserve the deployed lanes before considering new recipes. A newly-added
     # recipe must not take a lane away from a saved quest later in the section.
@@ -328,13 +330,11 @@ def split_boss_guides(chapters):
             jump('祭坛复战 · 摆放与信物','1000000000020006')]
         c['quests'].extend(steps)
 
-def link_armor_upgrades(chapter):
+def link_armor_upgrades(chapter, recipes):
     """Let players follow a worn piece to recipes that consume it in the same slot."""
-    from quest_story import recipe_index
     slots = ('_helmet', '_chestplate', '_leggings', '_boots')
     armor = {q['target']: q for q in chapter['quests']
              if q['kind'] == 'item' and q['target'].endswith(slots) and not q.get('for_quest')}
-    recipes = recipe_index()
     for target, upgrade in armor.items():
         slot = target.rsplit('_', 1)[1]
         sources = {item for recipe in recipes[target]
@@ -365,19 +365,21 @@ def combat_ladders(chapters):
                     q['count']=n;concise(q)
 
 def apply(base):
+    from quest_story import recipe_index
     from quest_journey_help import simplify,add_operation_steps,quiet_long_connections
     from quest_journey_charms import describe as describe_charm
     chapters=copy.deepcopy(base); sources={c['file']:c for c in chapters}
+    recipes=recipe_index()
     for c in chapters:
         for q in c['quests']:quantity(q);concise(q);q['section']=c['file']
-        c['quests'].extend(preparations(c))
+        c['quests'].extend(preparations(c,recipes))
     split_boss_guides(chapters)
     combat_ladders(chapters)
     for c in chapters:
         for q in c['quests']:
-            simplify(q)
+            simplify(q,recipes)
             describe_charm(q)
-    add_operation_steps(chapters)
+    add_operation_steps(chapters, recipes)
     from quest_bugfix_oct17 import apply as fix_oct17
     fix_oct17(chapters)
     from quest_bugfix_oct18 import apply as fix_oct18
@@ -405,7 +407,7 @@ def apply(base):
         if c['file'] in TITLES:c['title']=TITLES[c['file']]
         if c['group'] not in {1,6,7}:c['group']=2
     chapters=[c for c in chapters if c['file'] not in removed]
-    link_armor_upgrades(sources['dynasty_c3'])
+    link_armor_upgrades(sources['dynasty_c3'], recipes)
     redirect(chapters,mapping)
     # A single concise home directory links to live chapters only.
     home=sources['dynasty_home'];home['images']=[]
