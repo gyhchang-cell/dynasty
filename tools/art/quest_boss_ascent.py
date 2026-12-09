@@ -40,7 +40,7 @@ def add_boss_ascent(chapters, recipes, name):
     add(52,'镇渊战场','dimension','dynasty:zhenyuan_arena',23,0,(51,),how='带队者进入战场后，其他没有进行中挑战的非旁观玩家可输入 /dynasty_ritual join 带队者的游戏名，加入同一场战斗。需要中途离开时用 /dynasty_ritual escape 暂停挑战，回来用 /dynasty_ritual resume 续战。',icon='dynasty:zhenyuan_node')
     add(53,'终章 · 镇渊帝君','kill','dynasty:zhenyuan_sovereign',25,0,(52,),how='击败帝君后回到龙口，按提示坐标开队伍共用的天命宝匣。宝箱位置受阻时，沿献上天命玉时面朝的方向，在中央前方3–10格留一处有实地、上方两格空、旁边没有箱子的位置，再用 /dynasty_ritual claim。每场只发一箱。',icon='dynasty:tianming_jade',major=True)
     add(60,'异兽支线 · 年兽','kill','dynasty:nian_beast',2,4,(0,),how='春节可用节令灯引来年兽。节期外可先推进四象与终章。',icon='dynasty:dragon_scale')
-    add(61,'妖狐支线 · 九尾狐','kill','dynasty:nine_tailed_fox',4,4,(0,),how='可选妖兽挑战，不阻塞主 Boss 路线。先沿原探索任务寻找九尾狐。',icon='dynasty:jade')
+    add(61,'妖狐支线 · 九尾狐','kill','dynasty:nine_tailed_fox',4,4,(0,),how='带好返程门，去地府的幽冥荒原或忘川河畔搜寻九尾狐。已经到了天朝，也可以在玉林寻找。击败一只即可完成这项支线。',icon='dynasty:jade')
     for q in rows:q['x']=(q['x']-12.5)*.72;q['y']*=.72
     chapters.append(dict(file='dynasty_boss_ascent',id=code(4,0x590),title='四象镇渊 · Boss 征途',goal='主线在上，异兽支线独立；四象归位汇聚终章。',group=1,main=False,order=9,quests=rows,quest_links=[],layout='boss_ascent'))
     out=Path(__file__).resolve().parents[2]/'src/main/resources/data/dynasty/advancements'

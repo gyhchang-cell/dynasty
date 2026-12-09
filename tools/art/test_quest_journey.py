@@ -1001,6 +1001,24 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertTrue(jade['unverified_source'])
         self.assertIn('生存来源', ' '.join(jade['description']))
 
+    def test_fox_detour_links_to_return_portal_and_registered_spawn_biomes(self):
+        fox = self.after['100000000009003d']
+        jade = self.after['1000000000090032']
+        for page, destination in ((jade, fox), (fox, self.after['10000000000001a2'])):
+            actions = [json.loads(line)['clickEvent'] for line in page['description'] if line.startswith('{')]
+            self.assertIn({'action': 'change_page', 'value': destination['id']}, actions)
+        self.assertEqual(fox['deps'], ['1000000000090000'])
+        data = story.ROOT / 'src/main/resources/data/dynasty'
+        guide = ' '.join(fox['description'])
+        for dimension, biome, name in (('underworld', 'underworld_wastes', '幽冥荒原'),
+                                      ('underworld', 'soul_river', '忘川河畔'),
+                                      ('celestial_dynasty', 'jade_forest', '玉林')):
+            world = json.loads((data / 'dimension' / (dimension + '.json')).read_text())
+            self.assertIn('dynasty:' + biome, [b['biome'] for b in world['generator']['biome_source']['biomes']])
+            definition = json.loads((data / 'worldgen/biome' / (biome + '.json')).read_text())
+            self.assertTrue(any(e['type'] == fox['target'] and e['weight'] > 0 for e in definition['spawners']['monster']))
+            self.assertIn(name, guide)
+
     def test_matching_embedded_cores_share_a_check_but_changed_bytes_are_revalidated(self):
         from hashlib import sha256
         from io import BytesIO

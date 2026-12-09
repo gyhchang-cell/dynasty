@@ -510,9 +510,14 @@ def simplify(q):
         q['description'].append(jump('玄武壳 · 从两片龙鳞开始','10d3507c70d6578b'))
     if q['id']=='100000000009002a':
         q['description'].append(jump('帝骸骨的用处 · 玄天玉','1000000000000195'))
+    if q['id']=='1000000000010001':
+        q['description'].append('想给据点挂旗，可在工作台配方书搜索「天运镖局」。每面用三块白色羊毛和一根木棍。另备两份同色染料（红、黄、绿或蓝）和一个墨囊；用三份红色染料代替染料和墨囊，可做另一种红旗。对墙面使用即可挂起。')
+    if q['id']=='100000000009003d':
+        q['description'].append(jump('地府传送门与返程准备', '10000000000001a2'))
     if q['id']=='1000000000090032':
         q['unverified_source'] = True
         q['description'].append('四座供台点亮约4.5秒后，中央才可献祭。需另备一枚天命玉；当前整合包尚未确认其生存来源。手上没有玉时可先做其他讨伐。')
+        q['description'].append(jump('转去地府讨伐九尾狐', '100000000009003d'))
     if target=='dynasty:ritual_final_offering':
         q['description'].append('主手持一枚天命玉右键中央底座，由这位玩家开启终战。献祭后留在中央64格内，保持存活并让祭坛区块加载；约12秒后开始转场。')
     if target == 'dynasty:talisman_paper' and not q.get('for_quest'):
