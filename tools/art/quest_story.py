@@ -629,6 +629,8 @@ def survival_source_report(chapters):
             pending.extend(prerequisites[current])
     unresolved = {q["target"] for q in quests if q.get("unverified_source")}
     required_items = {q["target"] for q in quests if q["id"] in required}
+    # The current altar still consumes its jade even if another player opens the arena.
+    required_items.update(q["target"] for q in quests if q.get("required_for_new_altar"))
     return {"required_unverified": sorted(unresolved & required_items),
             "optional_unverified": sorted(unresolved - required_items)}
 

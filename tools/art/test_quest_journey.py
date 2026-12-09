@@ -8,6 +8,8 @@ def migrated_tasks(key, tasks):
 def migrated_deps(deps, old, quest_id=None):
     # Only these deployed inventory goals regain their original chapter entrances.
     routes = {
+        '1000000000090033': ('1000000000090032', []),
+        '1000000000090034': ('1000000000090033', []),
         '1000000000000042': ('10d3eaf75751efeb', []),
         '1000000000000043': ('10d339cd1951c40a', []),
         '1000000000000044': ('10d35d297d64c3d7', []),
@@ -1113,7 +1115,14 @@ class QuestJourneyTest(unittest.TestCase):
     def test_ritual_party_and_chest_follow_the_existing_encounter(self):
         arena = self.after['1000000000090034']
         boss = self.after['1000000000090035']
-        self.assertEqual(['1000000000090033'], arena['deps'])
+        altar = self.after['1000000000090033']
+        self.assertEqual([], altar['deps'])
+        self.assertEqual([], arena['deps'])
+        self.assertEqual('dynasty:ritual_final_offering', altar['target'])
+        self.assertEqual('dynasty:zhenyuan_arena', arena['target'])
+        self.assertIn('首次供奉者', ' '.join(altar['description']))
+        self.assertIn('100000000000003d', ' '.join(altar['description']))
+        self.assertIn(altar['id'], ' '.join(arena['description']))
         self.assertEqual([arena['id']], boss['deps'])
         instructions = ' '.join(arena['description'])
         for command in ('join', 'escape', 'resume'):
