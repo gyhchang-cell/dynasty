@@ -54,6 +54,8 @@ VANILLA_SOURCES = {
  'golden_apple':'八块金锭围住一个苹果，合成金苹果。',
 }
 MATERIAL_SOURCES = {
+ 'fox_tail':'在地府的幽冥荒原、忘川河畔或天朝的玉林寻找九尾狐。基础掉落池在九尾狐尾和玉币中抽一种；抽到尾巴时可拾取一至两条。',
+ 'fox_pelt':'夜间在主世界的森林或山地找赤狐。由玩家击败时，狐皮的基础掉率为55%。留一张狐皮配丝绸和玉做狐尾坠，另掉的赤狐尾须要分开收。',
  'silk':'击败蜘蛛收集9根线，制成3份生丝，再合成1匹丝绸。',
  'gold_coin':'宫殿遗迹宝箱可出金币。工作台每9枚铜钱换1枚银币，每9枚银币换1枚金币。',
  'jade':'用铁镐开采主世界地下玉矿，取得玉。',
@@ -151,6 +153,11 @@ COIN_UPGRADES = {
 # Their deployed material tutorials remain available alongside the objective.
 STEEL_RECIPES = ('refined_steel', 'cod4/crab_steel')
 OPTIONAL_MATERIAL_ROUTES = {
+    '1000000000000042': ('dragon_slayer', 'evolution_path_sword_dragon_slayer'),
+    '1000000000000043': ('qinglong_dao', 'evolve_guard_2'),
+    '1000000000000044': ('xuanwu_blade', 'evolve_guard_3'),
+    '1000000000070071': ('tianzi_sword', 'evolve_sword_3'),
+    '1000000000070074': ('tianlang_bow', 'evolution_path_archer_tianlang'),
     '1000000000000006': STEEL_RECIPES,
     '10000000000000ca': ('fox_tail_charm', 'cod4/fox_charm'),
     '1000000000070064': ('sea_pearl', 'cod4/kappa_pearl'),
@@ -163,6 +170,7 @@ OPTIONAL_MATERIAL_ROUTES = {
 def material_route_lines(q):
     from quest_story import recipe_index
     recipes = {r['id']: r for r in recipe_index()[q['target']]}
+    uses_smithing = any(r['type'] == 'minecraft:smithing_transform' for r in recipes.values())
     lines = []
     for recipe_id in OPTIONAL_MATERIAL_ROUTES[q['id']]:
         if recipe_id == 'minecraft:arrow':
@@ -171,6 +179,9 @@ def material_route_lines(q):
             recipe = recipes[recipe_id]
             ingredients = '＋'.join(display_name(k) + '×' + str(n) for k, n in recipe['ingredients'].items())
             line = f"{ingredients} → {display_name(q['target'])}×{recipe['output']}。"
+            if uses_smithing:
+                station = '锻造台（从左到右）' if recipe['type'] == 'minecraft:smithing_transform' else '工作台'
+                line = station + '：' + line
         lines.append(('或：' if lines else '') + line)
     return lines
 
@@ -394,12 +405,13 @@ def simplify(q):
                 if '青龙' in link.get('text',''):
                     link['text']='去东海寻龙鳞 · 远行准备'
                     refs[i]=json.dumps(link,ensure_ascii=False)
-            details+='在《四象试炼与讨伐》选一座供台备贡。四座归位后，中央还要消耗一枚天命玉。它的生存来源尚未确认。'
+            details+='四方归位后，新坛需一枚天命玉，生存来源待核。旧存档若提示混元珠，由首次供奉者向中央交一颗。'
             refs[:0]=[jump(label,destination) for label,destination in (
-                ('青龙 · 用龙鳞备贡','100000000009000c'),
+                ('《四象试炼与讨伐》· 青龙备贡','100000000009000c'),
                 ('白虎 · 用龙晶备贡','1000000000090016'),
                 ('朱雀 · 用凤凰羽备贡','1000000000090020'),
                 ('玄武 · 用龙鳞和精钢备贡','10d3507c70d6578b'))]
+            refs.append(jump('旧祭坛提示混元珠时 · 去哪里找', '100000000000003d'))
         q['description']=['&e'+goal,details,*refs,
             f'{{image:{ASSET}compasses.png width:220 height:110 align:center fit:true}}']
     if target=='dynasty:dynasty_potion':
@@ -527,6 +539,15 @@ def simplify(q):
         q['description'].append('从零备料时带一张纸、两份朱砂。用掉一份朱砂做符纸，另一份留在背包里登记。')
     if q['id'] in OPTIONAL_MATERIAL_ROUTES:
         q['description'] = [s for s in q['description'] if '→' not in s] + material_route_lines(q)
+    if target == 'dynasty:fox_tail':
+        if not q.get('for_quest'):
+            q['description'] = [q['description'][0], source_hint(target)]
+        q['description'].append(jump('寻找九尾狐 · 栖息地与返程门', '100000000009003d'))
+    if q['id'] == '10000000000000ca':
+        q['description'].append(jump('在主世界备狐皮', '10d3a0313a5ceb9c'))
+    if q['id'] == '10000000000000d3':
+        q['description'].append('狐灵佩要用九尾狐尾。赤狐掉的狐皮可留给另一件腰饰。')
+        q['description'].append(jump('用狐皮做狐尾坠', '10000000000000ca'))
     cod4_help(q)
     amounts=item_requirements(q['tasks'])
     if len(amounts)>1:

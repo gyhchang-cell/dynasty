@@ -24,6 +24,7 @@ REVIEWED_FORMATION_GOALS = {
 }
 OUTPUT = ROOT / "docs/quests-remaster/王朝任务书-1.4.0.zip"
 RECIPE_TYPES_BY_LABEL = {
+    "工作台": {"minecraft:crafting_shaped", "minecraft:crafting_shapeless"},
     "合成": {"minecraft:crafting_shaped", "minecraft:crafting_shapeless"},
     "工作台无序合成": {"minecraft:crafting_shapeless"},
     "无序合成": {"minecraft:crafting_shapeless"},
@@ -84,7 +85,8 @@ def displayed_recipes(book, installed):
                 if text.startswith(("{", "本段 +")) or " → " not in text:
                     continue
                 left, right = text.split(" → ", 1)
-                smithing = left.startswith(("锻造台：", "分支锻造："))
+                label = left.removeprefix("或：").partition("：")[0]
+                smithing = label in {"锻造台", "分支锻造", "锻造台（从左到右）"}
                 output = re.fullmatch(r"([^×]+?)(?:×(\d+))?", right.split("。", 1)[0])
                 if not output or (not smithing and not output[2]):
                     raise ValueError(f"Unrecognized recipe output on {quest['id']}: {line}")
@@ -104,7 +106,7 @@ def displayed_recipes(book, installed):
                 if smithing:
                     paths = smithing_slots[(*result_key, tuple(slots))]
                 else:
-                    allowed = RECIPE_TYPES_BY_LABEL.get(left.partition("：")[0])
+                    allowed = RECIPE_TYPES_BY_LABEL.get(label)
                     paths = [path for counts, kind, path in index[result_key]
                              if counts == amounts and (allowed is None or kind in allowed)]
                 if not paths:

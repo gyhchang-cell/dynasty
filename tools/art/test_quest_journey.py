@@ -8,6 +8,11 @@ def migrated_tasks(key, tasks):
 def migrated_deps(deps, old, quest_id=None):
     # Only these deployed inventory goals regain their original chapter entrances.
     routes = {
+        '1000000000000042': ('10d3eaf75751efeb', []),
+        '1000000000000043': ('10d339cd1951c40a', []),
+        '1000000000000044': ('10d35d297d64c3d7', []),
+        '1000000000070071': ('10d3cd9f85e673b6', ['1000000000070070']),
+        '1000000000070074': ('10d3f047398de5b7', ['1000000000000193']),
         '10000000000000ca': ('10d324594efee4a2', []),
         '1000000000070064': ('10d335d1d7aed544', ['10000000000001db']),
         '1000000000030009': ('10d3a5c20e238e3e', ['1000000000030000']),
@@ -840,6 +845,10 @@ class QuestJourneyTest(unittest.TestCase):
             self.assertIn(destination, links)
             self.assertEqual([sanctuary['id']], self.after[destination]['deps'])
         self.assertIn('一枚天命玉', ''.join(sanctuary['description']))
+        self.assertIn('旧存档', ''.join(sanctuary['description']))
+        self.assertIn('100000000000003d', links)
+        self.assertEqual(self.after['100000000000003d']['target'], 'dynasty:hunyuan_pearl')
+        self.assertEqual(self.after['1000000000090032']['target'], 'dynasty:tianming_jade')
         self.assertEqual({'required_unverified': ['dynasty:tianming_jade'],
                           'optional_unverified': ['dynasty:dynasty_potion']}, story.survival_source_report(self.book))
 
@@ -1018,6 +1027,51 @@ class QuestJourneyTest(unittest.TestCase):
             definition = json.loads((data / 'worldgen/biome' / (biome + '.json')).read_text())
             self.assertTrue(any(e['type'] == fox['target'] and e['weight'] > 0 for e in definition['spawners']['monster']))
             self.assertIn(name, guide)
+
+    def test_weapon_families_allow_both_installed_workstations(self):
+        from quest_journey_help import OPTIONAL_MATERIAL_ROUTES
+        from package_quest_chapters import displayed_recipes
+        from zipfile import ZipFile
+
+        with ZipFile(story.ROOT / 'modpack/mods/dynasty-1.4.0.jar') as installed:
+            for qid in ('1000000000000042', '1000000000000043', '1000000000000044',
+                        '1000000000070071', '1000000000070074'):
+                q = self.after[qid]
+                with self.subTest(quest=q['title']):
+                    self.assertEqual(q['deps'], self.before[qid]['deps'])
+                    recipes = {f'data/dynasty/recipes/{name}.json' for name in OPTIONAL_MATERIAL_ROUTES[qid]}
+                    self.assertEqual(displayed_recipes([{'quests': [q]}], installed), (2, recipes))
+                    smithing = next(line for line in q['description'] if '锻造台（从左到右）' in line)
+                    label, equation = smithing.rsplit('：', 1)
+                    inputs, result = equation.split(' → ')
+                    template, base, addition = inputs.split('＋')
+                    wrong = label + '：' + '＋'.join([template, addition, base]) + ' → ' + result
+                    with self.assertRaisesRegex(ValueError, 'No shipped recipe'):
+                        displayed_recipes([{'quests': [dict(q, description=[wrong])]}], installed)
+
+    def test_fox_material_routes_distinguish_pelt_tail_and_named_hide(self):
+        data = story.ROOT / 'src/main/resources/data/dynasty'
+        def pools(entity):
+            return json.loads((data / 'loot_tables/entities' / (entity + '.json')).read_text())['pools']
+        def ingredients(recipe):
+            return {e['item'] for e in json.loads((data / 'recipes' / (recipe + '.json')).read_text())['ingredients']}
+
+        tails = pools('nine_tailed_fox')[0]
+        self.assertEqual(tails['rolls'], 1)
+        self.assertEqual({e['name'] for e in tails['entries']}, {'dynasty:fox_tail', 'dynasty:jade_coin'})
+        tail = next(e for e in tails['entries'] if e['name'] == 'dynasty:fox_tail')
+        self.assertEqual(tail['functions'][0]['count'], {'min': 1, 'max': 2})
+        pelt, whiskers = pools('red_fox')
+        self.assertEqual(pelt['entries'][0]['name'], 'dynasty:fox_pelt')
+        self.assertIn({'condition': 'minecraft:random_chance', 'chance': 0.55}, pelt['conditions'])
+        self.assertIn({'condition': 'minecraft:killed_by_player'}, pelt['conditions'])
+        self.assertEqual(whiskers['entries'][0]['name'], 'minecraft:rabbit_hide')
+        common = {'dynasty:jade', 'dynasty:silk'}
+        self.assertEqual(ingredients('cod4/fox_charm'), common | {'dynasty:fox_pelt'})
+        self.assertEqual(ingredients('fox_tail_charm'), common | {'dynasty:fox_tail', 'minecraft:string'})
+        self.assertEqual(ingredients('fox_spirit_pendant'), common | {'dynasty:fox_tail'})
+        self.assertIn('玉币', ' '.join(self.after['10d35164fa4cf966']['description']))
+        self.assertIn('赤狐尾须', ' '.join(self.after['10d3a0313a5ceb9c']['description']))
 
     def test_matching_embedded_cores_share_a_check_but_changed_bytes_are_revalidated(self):
         from hashlib import sha256
