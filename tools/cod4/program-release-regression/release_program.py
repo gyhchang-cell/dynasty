@@ -91,7 +91,7 @@ def integer_remainder(left, right):
 
 
 BINARY = {
-    0x60: operator.add, 0x63: operator.add, 0x64: operator.sub, 0x65: operator.sub,
+    0x60: operator.add, 0x61: operator.add, 0x63: operator.add, 0x64: operator.sub, 0x65: operator.sub,
     0x6B: operator.mul, 0x6F: operator.truediv, 0x70: integer_remainder, 0x71: operator.mod, 0x78: operator.lshift,
     0x7E: operator.and_, 0x80: operator.or_,
 }
@@ -230,9 +230,12 @@ class Evaluator:
                 loc[raw[0]] += int.from_bytes(raw[1:], "big", signed=True)
             elif op in (0x87, 0x88):
                 stack.append((float if op == 0x87 else int)(stack.pop()))
-            elif op in (0x94, 0x97, 0x98):
+            elif op in (0x94, 0x95, 0x96, 0x97, 0x98):
                 right, left = stack.pop(), stack.pop()
-                stack.append((left > right) - (left < right))
+                if left != left or right != right:
+                    stack.append(1 if op in (0x96, 0x98) else -1)
+                else:
+                    stack.append((left > right) - (left < right))
             elif 0x99 <= op <= 0xA7:
                 if self.branch(op, stack):
                     next_pc = pc + s

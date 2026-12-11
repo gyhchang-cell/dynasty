@@ -4,9 +4,11 @@
 2) dist/dynasty-1.4.0-modrinth.mrpack        —— Modrinth「整合包」上传格式（modrinth.index.json + overrides/）
 """
 import argparse, json, os, shutil, zipfile, hashlib
+from pathlib import Path
 from export_policy import release_mod, release_config
 from check_modrinth_pack import check_pack
 from modrinth_release import prepare_release, manual_guide
+from verify_release_core import check_artifact, release_properties
 
 VERSION = "1.4.0"
 
@@ -26,11 +28,16 @@ if mr_filename.casefold() in {f'dynasty-{VERSION}.mrpack', f'dynasty-{VERSION}-c
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DIST = os.path.join(ROOT, "dist")
 MODS = os.path.join(ROOT, "modpack", "mods")
-os.makedirs(DIST, exist_ok=True)
 
 OWN_JAR = "dynasty-%s.jar" % VERSION
 OURS = os.path.join(MODS, OWN_JAR)
-assert os.path.exists(OURS), "先运行 ./gradlew build 生成 " + OWN_JAR
+try:
+    core_issues, _ = check_artifact(Path(OURS), release_properties(Path(ROOT)))
+except (OSError, zipfile.BadZipFile, ValueError, KeyError, TypeError, AttributeError) as error:
+    parser.exit(1, f"发行本体无法校验：{OURS}\n{error}\n")
+if core_issues:
+    parser.exit(1, f"发行本体验证失败：{OURS}\n" + "\n".join(core_issues) + "\n")
+os.makedirs(DIST, exist_ok=True)
 
 MR_FILES = [
     ("curios-forge-5.14.1+1.20.1.jar",

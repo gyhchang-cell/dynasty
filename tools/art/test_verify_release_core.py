@@ -3,6 +3,8 @@
 from hashlib import sha1, sha256
 from pathlib import Path
 import json
+import runpy
+import shutil
 from struct import pack
 import subprocess
 import sys
@@ -84,6 +86,30 @@ class ReleaseCoreTest(unittest.TestCase):
         self.mod = self.properties['mod_id']
         self.version = self.properties['mod_version']
         self.core = self.root / f'{self.mod}-{self.version}.jar'
+
+    def test_direct_platform_export_rejects_stale_core_before_writing(self):
+        exporter = self.root / 'tools/art/make_uploadable_packs.py'
+        exporter.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPT.with_name(exporter.name), exporter)
+        shutil.copyfile(ROOT / 'gradle.properties', self.root / 'gradle.properties')
+        stale = self.root / 'modpack/mods' / self.core.name
+        stale.parent.mkdir(parents=True)
+        shutil.copyfile(self.jar(omit=HANDLERS), stale)
+        dist = self.root / 'dist'
+        dist.mkdir()
+        previous = dist / f'dynasty-{self.version}.mrpack'
+        previous.write_bytes(b'current player download')
+        for platform in ('both', 'modrinth', 'curseforge'):
+            with self.subTest(platform=platform):
+                with (patch.object(sys, 'argv', [str(exporter), '--platform', platform]),
+                      patch('sys.stderr') as stderr, self.assertRaises(SystemExit) as error):
+                    runpy.run_path(str(exporter), run_name='__main__')
+                self.assertEqual(1, error.exception.code)
+                diagnostic = ''.join(call.args[0] for call in stderr.write.call_args_list)
+                for owner in HANDLERS:
+                    self.assertIn(owner, diagnostic)
+                self.assertEqual([previous], list(dist.iterdir()))
+                self.assertEqual(b'current player download', previous.read_bytes())
 
     def jar(self, *, omit=(), change=None, toml_version=None, manifest_version=None, extra=''):
         p = self.properties

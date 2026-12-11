@@ -202,8 +202,12 @@ class CompletePackTest(unittest.TestCase):
             (dist / name).write_bytes(b'previous local release')
         args = [str(script), '--platform', 'modrinth']
         # Dependency resolution is covered independently. Exercise the real writer and verifier offline.
-        with patch.object(sys, 'argv', args), patch('modrinth_release.prepare_release', return_value=([], [], [])):
+        with (patch.object(sys, 'argv', args),
+              patch('modrinth_release.prepare_release', return_value=([], [], [])),
+              patch('verify_release_core.release_properties', return_value={}),
+              patch('verify_release_core.check_artifact', return_value=([], 'fixture')) as core_check):
             runpy.run_path(str(script), run_name='__main__')
+        core_check.assert_called_once_with(self.root / 'modpack/mods' / self.core.name, {})
         with zipfile.ZipFile(dist / 'dynasty-1.4.0-modrinth.mrpack') as archive:
             self.assertEqual(self.core.read_bytes(), archive.read('overrides/mods/' + self.core.name))
         for name in reserved:
