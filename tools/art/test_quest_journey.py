@@ -30,16 +30,25 @@ def migrated_deps(deps, old, quest_id=None):
         return entrance
     gear, cable, dart = ('1000000000c40002', '1000000000c40001', '1000000000c40005')
     steel, crystal = '1000000000000006', '100000000000018e'
+    independent_acquisitions = {
+        gear: [steel],
+        cable: [gear],
+        dart: [cable],
+        '1000000000c40006': [cable],
+        '1000000000c40007': [dart, crystal],
+        '1000000000c40008': [gear],
+        '1000000000c4000c': ['1000000000c40004', '1000000000c40019'],
+        '1000000000c4000d': ['1000000000c40003'],
+    }
+    if quest_id in independent_acquisitions:
+        assert deps == independent_acquisitions[quest_id]
+        return []
     workshop = {
-        cable: ([gear], [steel]),
-        '1000000000c40003': ([cable], [gear, cable]),
-        '1000000000c40007': ([dart, crystal], [gear, cable, crystal]),
+        '1000000000c40003': [gear, cable],
     }
     if quest_id in workshop:
-        previous, materials = workshop[quest_id]
-        assert deps == previous and old[gear]['deps'] == [steel]
-        assert old[dart]['deps'] == [cable] and old[cable]['deps'] == [gear]
-        return materials
+        assert deps == [cable] and old[cable]['deps'] == [gear]
+        return workshop[quest_id]
     paid_sites = {
         '1000000000c4002a': (['1000000000c40020', '1000000000c40013'], '1000000000c40013'),
         '1000000000c40028': (['1000000000c40022', '1000000000c40013'], '1000000000c40013'),
@@ -202,10 +211,10 @@ class QuestJourneyTest(unittest.TestCase):
     def test_mechanical_branches_are_visible_below_their_prerequisites(self):
         # Regression: the old packed row made gear arrows pass through arrows
         # and an infusion tutorial, falsely suggesting a shared crafting chain.
-        gear, cable, bow, siege, bolt = [self.after['1000000000c400'+suffix]
-                                         for suffix in ('02','01','03','04','0c')]
+        gear, cable, bow, siege = [self.after['1000000000c400'+suffix]
+                                   for suffix in ('02','01','03','04')]
         self.assertEqual(gear['y'], cable['y'])
-        for parent, child in ((gear, bow), (cable, bow), (bow, siege), (siege, bolt)):
+        for parent, child in ((gear, bow), (cable, bow), (bow, siege)):
             self.assertIn(parent['id'], child['deps'])
             self.assertGreater(child['y'], parent['y'])
             self.assertFalse(child.get('hide_dependency_lines',False))
@@ -602,6 +611,28 @@ class QuestJourneyTest(unittest.TestCase):
         self.assertIn('getUseDuration(stack)-remaining<20',weapons)
         guard=(story.ROOT/'src/main/java/com/dynasty/expansion/EquipmentBehaviors.java').read_text()
         self.assertIn('p.getOffhandItem().is(ExpansionContent.DUCK.get())',guard)
+
+    def test_workshop_alternate_acquisitions_keep_the_native_detectors(self):
+        from quest_cod4 import MINISTER_WORKSHOP_OFFERS
+        workshop = {q['cod4_item']: q for q in self.after.values() if q.get('cod4_item')}
+        minister = self.after['1000000000000137']
+        source = (story.ROOT/'src/main/java/com/dynasty/expansion/ProgressionMerchant.java').read_text()
+        progress = (story.ROOT/'src/main/java/com/dynasty/expansion/ContentProgress.java').read_text()
+        self.assertIn('new ItemStack(ExpansionContent.item("copper_coin"),coins)', source)
+        self.assertIn('DynastyAdvancements.award(p,"cod4_obtain_"+id)', progress)
+        for name, cost in MINISTER_WORKSHOP_OFFERS.items():
+            page = workshop[name]
+            self.assertEqual([], page['deps'])
+            self.assertIn(f'offer("{name}",{cost})', source)
+            self.assertIn(minister['id'], ' '.join(page['description']))
+            self.assertIn(page['id'], ' '.join(minister['description']))
+            self.assertIn(f'{cost}枚铜钱', ' '.join(page['description']))
+            self.assertIn(f'advancement: "dynasty:cod4_obtain_{name}"', page['tasks'])
+        for name in ('heavy_bolt', 'repeating_bolt'):
+            self.assertEqual([], workshop[name]['deps'])
+            self.assertIn('可先做弩矢', ' '.join(workshop[name]['description']))
+        self.assertEqual([workshop[name]['id'] for name in ('qimen_gear', 'qimen_cable')],
+                         workshop['repeating_crossbow']['deps'])
 
     def test_supply_pages_distinguish_craft_detection_from_finishing_item_use(self):
         supplied={'army_ration','regen_pill','qi_pill','antidote_pill','zhuangyuan_wine',

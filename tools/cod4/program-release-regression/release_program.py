@@ -79,7 +79,7 @@ class CompiledClass:
 
 OPCODES = {
     "ldc": 0x12, "ldc_w": 0x13, "areturn": 0xB0, "return": 0xB1,
-    "getstatic": 0xB2, "getfield": 0xB4, "putfield": 0xB5, "invokevirtual": 0xB6,
+    "getstatic": 0xB2, "putstatic": 0xB3, "getfield": 0xB4, "putfield": 0xB5, "invokevirtual": 0xB6,
     "invokespecial": 0xB7, "invokestatic": 0xB8, "invokeinterface": 0xB9,
     "invokedynamic": 0xBA, "new": 0xBB, "checkcast": 0xC0, "dup": 0x59,
 }
@@ -92,7 +92,8 @@ def integer_remainder(left, right):
 
 BINARY = {
     0x60: operator.add, 0x61: operator.add, 0x63: operator.add, 0x64: operator.sub, 0x65: operator.sub,
-    0x6B: operator.mul, 0x6F: operator.truediv, 0x70: integer_remainder, 0x71: operator.mod, 0x78: operator.lshift,
+    0x67: operator.sub, 0x6B: operator.mul, 0x6F: operator.truediv,
+    0x70: integer_remainder, 0x71: operator.mod, 0x78: operator.lshift,
     0x7E: operator.and_, 0x80: operator.or_,
 }
 COMPARISONS = (operator.eq, operator.ne, operator.lt, operator.ge, operator.gt, operator.le)
@@ -228,7 +229,7 @@ class Evaluator:
                 stack.append(BINARY[op](stack.pop(), right))
             elif op == 0x84:
                 loc[raw[0]] += int.from_bytes(raw[1:], "big", signed=True)
-            elif op in (0x87, 0x88):
+            elif op in (0x85, 0x87, 0x88):
                 stack.append((float if op == 0x87 else int)(stack.pop()))
             elif op in (0x94, 0x95, 0x96, 0x97, 0x98):
                 right, left = stack.pop(), stack.pop()
@@ -239,12 +240,14 @@ class Evaluator:
             elif 0x99 <= op <= 0xA7:
                 if self.branch(op, stack):
                     next_pc = pc + s
-            elif op in (0xAC, 0xB0):
+            elif 0xAC <= op <= 0xB0:
                 return stack.pop()
             elif op == 0xB1:
                 return None
             elif op == 0xB2:
                 stack.append(self.adapter.static(*ref.split(" / ")))
+            elif op == 0xB3:
+                self.adapter.put_static(*ref.split(" / "), stack.pop())
             elif op == 0xB4:
                 stack.append(stack.pop().fields[ref.split(" / ")[1]])
             elif op == 0xB5:

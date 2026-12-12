@@ -8,6 +8,18 @@ from pathlib import Path
 from boss_quest_guides import jump
 ROOT = Path(__file__).resolve().parents[2]
 
+# These existing offers are alternate ways to obtain the exact quest item.
+MINISTER_WORKSHOP_OFFERS = {
+    'qimen_gear': 8,
+    'qimen_cable': 8,
+    'rope_dart': 48,
+    'flying_claw': 48,
+    'meteor_hammer': 64,
+    'mandarin_duck_axe': 64,
+}
+# Both bolts can be crafted before obtaining the corresponding launcher.
+INDEPENDENT_ACQUISITIONS = MINISTER_WORKSHOP_OFFERS.keys() | {'repeating_bolt', 'heavy_bolt'}
+
 # item: (chapter, x, y, prerequisites); @ references a main-story target.
 PLAN = {
  'qimen_gear': ('workshop',-6,-4,['@refined_steel']),
@@ -162,7 +174,8 @@ def add_cod4(chapters):
         q=dict(id=node['id'],title=node['title'],display_title=node['title'],icon='{ id: "'+icon+'" }',
                kind='advancement',target='dynasty:'+node['advancement'],count=1,
                tasks='[{ id: "'+node['task']+'", type: "advancement", advancement: "dynasty:'+node['advancement']+'" }]',
-               rewards='[]',purpose=USE.get(item,node['title']),how=description[2],deps=[identity(r) for r in requirements],
+               rewards='[]',purpose=USE.get(item,node['title']),how=description[2],
+               deps=[] if item in INDEPENDENT_ACQUISITIONS else [identity(r) for r in requirements],
                role='cod4_branch',route='cod4',x=x,y=y,shape='circle' if interaction else 'square',
                subtitle=mode+' · '+CHAPTERS[chapter][0].split(' · ')[0],description=description,
                objective_title=mode+' · '+node['title'],cod4_item=item)

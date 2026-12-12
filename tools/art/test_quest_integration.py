@@ -6,7 +6,7 @@ from pathlib import Path
 import quest_story as story
 from quest_snbt import list_compounds
 from quest_presentation import icon_stack, task_presentation
-from quest_cod4 import PLAN, SITES
+from quest_cod4 import INDEPENDENT_ACQUISITIONS, PLAN, SITES
 from check_archived_quest_routes import previous_required_route
 
 class QuestIntegrationTest(unittest.TestCase):
@@ -53,7 +53,11 @@ class QuestIntegrationTest(unittest.TestCase):
         self.assertEqual(46,len(moved))
         for c,q in moved:
             self.assertTrue(c['file'].startswith('dynasty_cod4_'))
-            self.assertTrue(q['deps'])
+            if q.get('cod4_item') in INDEPENDENT_ACQUISITIONS:
+                self.assertEqual([], q['deps'])
+                self.assertIn('取得成品后自动记录', ' '.join(q['description']))
+            else:
+                self.assertTrue(q['deps'])
             self.assertNotIn('minecraft:wheat',q['icon'])
             self.assertNotIn('minecraft:grass_block',q['icon'])
             self.assertNotIn('dynasty:', ''.join(v for v in q['description'] if not v.startswith('{')))

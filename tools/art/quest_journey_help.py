@@ -610,6 +610,7 @@ def simplify(q, recipes):
 def add_operation_steps(chapters, recipes):
     from quest_journey import node,ASSET
     from boss_quest_guides import jump
+    from quest_cod4 import MINISTER_WORKSHOP_OFFERS
     byfile={c['file']:c for c in chapters}
     for chapter in chapters:
         for quest in chapter['quests']:
@@ -627,10 +628,12 @@ def add_operation_steps(chapters, recipes):
         '官阶或守势达到三阶后，潜行并用主手右键大臣。放入铜钱，从交易结果格取走一件。',
         '机括、钢索每件8枚，绳镖、飞爪每件48枚，流星锤、鸳鸯钺每件64枚。每种货每人限买8件，下个游戏日重新交易可补货。',
         jump('铜钱从哪里来', '1000000000000012')])
-    for price, goods in ((8, ('qimen_gear', 'qimen_cable')), (48, ('rope_dart', 'flying_claw')),
-                         (64, ('meteor_hammer', 'mandarin_duck_axe'))):
-        for item in goods:
-            equipment[item]['description'].append(jump(f'大臣处另购 · {price}枚铜钱', minister['id']))
+    for item, price in MINISTER_WORKSHOP_OFFERS.items():
+        page = equipment[item]
+        page['description'].extend([
+            '可合成，也可从大臣的交易结果格取走成品。拿到后留在背包里等本页登记。',
+            jump(f'大臣处另购 · {price}枚铜钱', minister['id'])])
+        minister['description'].append(jump(f'{page["title"]} · {price}枚铜钱', page['id']))
     oil = equipment['lantern_oil']
     incense = equipment['soul_incense']
     oil['description'].extend([
@@ -693,6 +696,7 @@ def add_operation_steps(chapters, recipes):
                 page['description'].append(jump('备料 · ' + display_name('dynasty:' + ingredient), equipment[ingredient]['id']))
     for bow, ammo in [('repeating_crossbow', 'repeating_bolt'), ('siege_crossbow', 'heavy_bolt')]:
         equipment[bow]['description'].append(jump('可选专用弹 · ' + display_name('dynasty:' + ammo), equipment[ammo]['id']))
+        equipment[ammo]['description'].append('可先做弩矢并放入背包登记，之后再用对应的弩装填。')
         equipment[ammo]['description'].append(jump('装填与射击 · ' + display_name('dynasty:' + bow), equipment[bow]['id']))
     for item in ('siege_crossbow', 'meteor_hammer'):
         equipment[item]['description'].append(jump('寻找龙晶矿', workshop_materials['dynasty:dragon_crystal']['id']))

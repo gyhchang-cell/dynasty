@@ -15,6 +15,13 @@ from quest_story import encode, ingredient
 ROOT = Path(__file__).resolve().parents[2]
 CHAPTERS = Path("config/ftbquests/quests/chapters")
 CARRIERS = ("dynasty-1.4.0-modrinth.mrpack", "dynasty-1.4.0.mrpack", "dynasty-modpack-1.4.0.zip")
+ACQUISITION_PROGRESS = "com/dynasty/expansion/ContentProgress.class"
+# Both reviewed versions register items from the main inventory. The older
+# carrier also scans the hand slots, which does not affect workshop purchases.
+REVIEWED_ACQUISITION_PROGRESS = {
+    "ad1f97cba274da2357667e062a46be5ebcf30374e1cc668fcca8157f8518a96c",
+    "f6a2c9aa3b80ae95c908c1e0e31a028645fcc1b15c41673180426dbf06438267",
+}
 FORMATION_GOAL = 'com/dynasty/entity/ImperialSoldier$FormationGoal.class'
 # Both 1.4.0 implementations read ArmyBanner for path speed (1.28 / 1.15)
 # and ArmyVolley for shot cooldown (34 / 40). Other movement code differs.
@@ -156,7 +163,9 @@ def build():
                      'ZhenyuanPhaseOne', 'RitualQuestProgress'):
             required.add(f'com/dynasty/ritual/{name}.class')
         required.update({'com/dynasty/expansion/SmallInteractions.class',
-                         'com/dynasty/expansion/SmallInteractions$Site.class', 'com/dynasty/cod3/NpcDialogue.class'})
+                         'com/dynasty/expansion/SmallInteractions$Site.class', 'com/dynasty/cod3/NpcDialogue.class',
+                         ACQUISITION_PROGRESS,
+                         'com/dynasty/expansion/ProgressionMerchant.class'})
         required.update({'data/dynasty/recipes/recruitment_desk.json', 'data/dynasty/recipes/tiger_tally.json',
                          'data/dynasty/recipes/recover_tiger_tally.json', 'com/dynasty/army/ArmySupport.class',
                          'com/dynasty/army/ArmyMenu.class', 'com/dynasty/army/ArmyRoster.class',
@@ -213,6 +222,8 @@ def verify_core_resources(core, expected, checked, name):
             path = entry.filename
             if actual != expected[path]:
                 if path == FORMATION_GOAL and {actual, expected[path]} == REVIEWED_FORMATION_GOALS:
+                    continue
+                if path == ACQUISITION_PROGRESS and {actual, expected[path]} == REVIEWED_ACQUISITION_PROGRESS:
                     continue
                 raise ValueError(f"Quest resource differs in {name} / {path}")
     checked.add(checksum)
